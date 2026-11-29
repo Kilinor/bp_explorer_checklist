@@ -1,0 +1,198 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+
+namespace BPChecklist
+{
+    /// <summary>Opens another process for reading. Windows: ReadProcessMemory. Linux: /proc/PID/mem (works for Proton games).</summary>
+    public static class ProcessMemoryFactory
+    {
+        public static IProcessMemory Open(string processName, out string error)
+        {
+            error = null;
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            return WinProcessMemory.Open(processName, out error);
+#elif UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+            return LinuxProcessMemory.Open(processName, out error);
+#else
+            error = "reading game memory is only implemented for Windows and Linux";
+            return null;
+#endif
+        }
+
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        sealed class WinProcessMemory : IProcessMemory
+        {
+            [StructLayout(LayoutKind.Sequential)]
+            struct MEMORY_BASIC_INFORMATION
+            {
+                public IntPtr BaseAddress;
+                public IntPtr AllocationBase;
+                public uint AllocationProtect;
+                public ushort PartitionId;
+                public UIntPtr RegionSize;
+                public uint State;
+                public uint Protect;
+                public uint Type;
+            }
+
+            [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+            [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+            [DllImport("kernel32.dll", SetLastError = true)] static extern bool ReadProcessMemory(IntPtr h, IntPtr addr, byte[] buf, IntPtr size, out IntPtr read);
+            [DllImport("kernel32.dll")] static extern IntPtr VirtualQueryEx(IntPtr h, IntPtr addr, out MEMORY_BASIC_INFORMATION mbi, IntPtr len);
+            [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(IntPtr h, out uint code);
+
+            readonly IntPtr handle;
+            public int Pid { get; private set; }
+
+            WinProcessMemory(IntPtr h, int pid) { handle = h; Pid = pid; }
+
+            public static IProcessMemory Open(string processName, out string error)
+            {
+                error = null;
+                System.Diagnostics.Process[] procs;
+                try { procs = System.Diagnostics.Process.GetProcessesByName(processName); }
+                catch (Exception e) { error = e.Message; return null; }
+                if (procs.Length == 0) { error = "not running"; return null; }
+
+                int pid = procs[0].Id;
+                IntPtr h = OpenProcess(0x0410 /* QUERY_INFORMATION | VM_READ */, false, pid);
+                if (h == IntPtr.Zero)
+                {
+                    error = "OpenProcess failed, error " + Marshal.GetLastWin32Error() + " (run this app and the game as the same user, not one as admin)";
+                    return null;
+                }
+                return new WinProcessMemory(h, pid);
+            }
+
+            public bool IsAlive
+            {
+                get
+                {
+                    uint code;
+                    return GetExitCodeProcess(handle, out code) && code == 259; // STILL_ACTIVE
+                }
+            }
+
+            public IEnumerable<MemRegion> Regions()
+            {
+                long addr = 0;
+                int size = Marshal.SizeOf(typeof(MEMORY_BASIC_INFORMATION));
+                MEMORY_BASIC_INFORMATION mbi;
+                while (addr < 0x7FFFFFFFFFFFL && VirtualQueryEx(handle, (IntPtr)addr, out mbi, (IntPtr)size) != IntPtr.Zero)
+                {
+                    long b = (long)mbi.BaseAddress;
+                    long sz = (long)(ulong)mbi.RegionSize;
+                    if (sz <= 0) break;
+
+                    bool committed = mbi.State == 0x1000;                                   // MEM_COMMIT
+                    bool readable = (mbi.Protect & 0xEE) != 0 && (mbi.Protect & 0x101) == 0; // not NOACCESS / GUARD
+                    if (committed && readable)
+                        yield return new MemRegion { Base = b, Size = sz, Writable = (mbi.Protect & 0xCC) != 0 };
+
+                    addr = b + sz;
+                }
+            }
+
+            public int Read(long address, byte[] buffer, int count)
+            {
+                IntPtr read;
+                ReadProcessMemory(handle, (IntPtr)address, buffer, (IntPtr)count, out read);
+                return (int)read;
+            }
+
+            public void Dispose() { CloseHandle(handle); }
+        }
+#endif
+
+#if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+        sealed class LinuxProcessMemory : IProcessMemory
+        {
+            [DllImport("libc", SetLastError = true)] static extern int open(string path, int flags);
+            [DllImport("libc")] static extern int close(int fd);
+            [DllImport("libc", SetLastError = true)] static extern IntPtr pread(int fd, byte[] buf, UIntPtr count, long offset);
+
+            readonly int fd;
+            public int Pid { get; private set; }
+
+            LinuxProcessMemory(int fd, int pid) { this.fd = fd; Pid = pid; }
+
+            public static IProcessMemory Open(string processName, out string error)
+            {
+                error = null;
+                int pid = FindPid(processName);
+                if (pid <= 0) { error = "not running"; return null; }
+
+                int fd = open("/proc/" + pid + "/mem", 0 /* O_RDONLY */);
+                if (fd < 0)
+                {
+                    error = "cannot read /proc/" + pid + "/mem (errno " + Marshal.GetLastWin32Error()
+                          + "): allow it with 'sudo sysctl kernel.yama.ptrace_scope=0' or run both as the same user";
+                    return null;
+                }
+                return new LinuxProcessMemory(fd, pid);
+            }
+
+            // The Windows game runs under Proton/Wine; its process name (comm) starts with the exe name.
+            static int FindPid(string name)
+            {
+                string want = name.ToLowerInvariant();
+                try
+                {
+                    foreach (string dir in Directory.GetDirectories("/proc"))
+                    {
+                        int pid;
+                        if (!int.TryParse(Path.GetFileName(dir), out pid)) continue;
+                        string comm;
+                        try { comm = File.ReadAllText(dir + "/comm").Trim().ToLowerInvariant(); }
+                        catch (Exception) { continue; }
+                        if (comm.StartsWith(want) || want.StartsWith(comm) && comm.Length >= 10) return pid;
+                    }
+                }
+                catch (Exception) { }
+                return -1;
+            }
+
+            public bool IsAlive { get { return Directory.Exists("/proc/" + Pid); } }
+
+            static string[] ReadMaps(int pid)
+            {
+                try { return File.ReadAllLines("/proc/" + pid + "/maps"); }
+                catch (Exception) { return new string[0]; }
+            }
+
+            public IEnumerable<MemRegion> Regions()
+            {
+                foreach (string line in ReadMaps(Pid))
+                {
+                    string[] parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length < 2 || parts[1].Length < 2 || parts[1][0] != 'r') continue;
+                    if (parts.Length >= 6 && (parts[5] == "[vvar]" || parts[5] == "[vsyscall]" || parts[5] == "[vdso]")) continue;
+
+                    int dash = parts[0].IndexOf('-');
+                    if (dash < 0) continue;
+                    long start, end;
+                    try
+                    {
+                        start = Convert.ToInt64(parts[0].Substring(0, dash), 16);
+                        end = Convert.ToInt64(parts[0].Substring(dash + 1), 16);
+                    }
+                    catch (Exception) { continue; }
+                    if (end <= start) continue;
+
+                    yield return new MemRegion { Base = start, Size = end - start, Writable = parts[1][1] == 'w' };
+                }
+            }
+
+            public int Read(long address, byte[] buffer, int count)
+            {
+                long n = (long)pread(fd, buffer, (UIntPtr)(uint)count, address);
+                return n < 0 ? 0 : (int)n;
+            }
+
+            public void Dispose() { close(fd); }
+        }
+#endif
+    }
+}

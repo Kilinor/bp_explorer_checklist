@@ -1,0 +1,52 @@
+using System;
+using System.Collections.Generic;
+
+namespace BPChecklist
+{
+    // ---- Checklist definition (loaded from checklist.json) ----
+
+    [Serializable]
+    public class ChecklistItem
+    {
+        public string id;      // unique, stable key used for saving progress
+        public string text;    // what to do (short label when used inside a group)
+        public string note;    // optional small grey subtitle (plain rows only)
+        public string group;   // consecutive items with the same group share one line: "Chess: [ ] Knight [ ] King"
+        public int count;      // > 0 makes a counter inside a group: click to add one, e.g. "Outer 3/8"
+        public string trigger; // optional auto-check rule, e.g. "event:Dovecote_Added" (see BPTrigger)
+    }
+
+    [Serializable]
+    public class ChecklistSection
+    {
+        public string title;
+        public bool collapseOnStart; // collapse this section automatically when the run starts
+        public List<ChecklistItem> items = new List<ChecklistItem>();
+    }
+
+    [Serializable]
+    public class ChecklistDefinition
+    {
+        public string title;
+        public List<ChecklistSection> sections = new List<ChecklistSection>();
+    }
+
+    // ---- Run progress (saved to progress.json) ----
+
+    [Serializable]
+    public class ItemState
+    {
+        public string id;
+        public bool done;
+        public float time;  // run time (seconds) when the item was completed = its split
+        public int count;   // counter items only
+    }
+
+    [Serializable]
+    public class ProgressData
+    {
+        public float elapsed;
+        public List<ItemState> items = new List<ItemState>();
+        public List<string> collapsed = new List<string>(); // titles of collapsed sections
+    }
+}

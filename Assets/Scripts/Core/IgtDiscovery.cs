@@ -1,0 +1,249 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Text;
+
+namespace BPChecklist
+{
+    public struct MemRegion
+    {
+        public long Base;
+        public long Size;
+        public bool Writable;
+    }
+
+    /// <summary>Read-only view of another process's memory (Windows ReadProcessMemory, Linux /proc/PID/mem).</summary>
+    public interface IProcessMemory : IDisposable
+    {
+        int Pid { get; }
+        bool IsAlive { get; }
+        /// <summary>Committed, readable regions.</summary>
+        IEnumerable<MemRegion> Regions();
+        /// <summary>Reads up to count bytes; returns how many were read (0 on failure).</summary>
+        int Read(long address, byte[] buffer, int count);
+    }
+
+    public sealed class IgtOptions
+    {
+        public string ClassName = "StatsLogger";
+        public int TimerOffset = 0xB0;                                   // StatsLogger._recordTimer (from the community autosplitter)
+        public int[] NameOffsets = { 0x40, 0x48, 0x50, 0x38, 0x58 };    // where MonoClass.name may sit inside the class struct
+    }
+
+    public sealed class IgtDiscoveryResult
+    {
+        public bool ClassFound;                                     // the class name string exists in the process
+        public List<long> VTables = new List<long>();               // MonoVTable candidates for the class
+        public List<long> Instances = new List<long>();             // objects whose header points at one of those vtables
+        public long ChainPointer;                                   // static-data block whose first field is the active instance (0 = not found)
+        public long ChainSlot;                                      // address (inside a vtable) that holds ChainPointer
+    }
+
+    /// <summary>
+    /// Finds the game's StatsLogger object without any helper: it follows Mono's own structures through memory.
+    ///
+    ///   "StatsLogger\0" string  ->  MonoClass.name pointer  ->  class struct K
+    ///   K  ->  MonoVTable (its first field is the class pointer)
+    ///   vtable  ->  object header (first field of every instance is the vtable pointer)
+    ///   vtable  ->  static data block  ->  first static field = the active instance   (what the autosplitter reads)
+    ///
+    /// Only the first field of MonoVTable / MonoObject and the adjacency of Mono's data structures are assumed, so
+    /// no per-version offset tables are needed except the position of MonoClass.name (tried at several offsets).
+    /// </summary>
+    public static class IgtDiscovery
+    {
+        public const int ChunkSize = 4 * 1024 * 1024;
+        const int MaxHits = 100000;
+
+        // ------------------------------------------------------------------ scanning primitives
+
+        public static List<long> FindBytes(IProcessMemory mem, byte[] needle, Func<bool> cancelled)
+        {
+            var hits = new List<long>();
+            if (needle == null || needle.Length == 0) return hits;
+            var buf = new byte[ChunkSize + needle.Length];
+
+            foreach (var r in mem.Regions())
+            {
+                for (long off = 0; off < r.Size; off += ChunkSize)
+                {
+                    if (cancelled != null && cancelled()) return hits;
+
+                    // read a little past the chunk so matches straddling the boundary are seen exactly once
+                    int want = (int)Math.Min((long)ChunkSize + needle.Length - 1, r.Size - off);
+                    int got = mem.Read(r.Base + off, buf, want);
+                    if (got < needle.Length) continue;
+
+                    int limit = Math.Min(got - needle.Length, ChunkSize - 1); // start positions inside this chunk only
+                    int i = 0;
+                    while (i <= limit)
+                    {
+                        i = Array.IndexOf(buf, needle[0], i, limit - i + 1);
+                        if (i < 0) break;
+
+                        bool match = true;
+                        for (int j = 1; j < needle.Length; j++)
+                            if (buf[i + j] != needle[j]) { match = false; break; }
+                        if (match)
+                        {
+                            hits.Add(r.Base + off + i);
+                            if (hits.Count >= MaxHits) return hits;
+                        }
+                        i++;
+                    }
+                }
+            }
+            return hits;
+        }
+
+        /// <summary>Addresses (8-byte aligned) whose 64-bit value is one of the targets.</summary>
+        public static List<long> FindWords(IProcessMemory mem, HashSet<long> targets, bool writableOnly, Func<bool> cancelled)
+        {
+            var hits = new List<long>();
+            if (targets == null || targets.Count == 0) return hits;
+
+            long lo = long.MaxValue, hi = long.MinValue;
+            foreach (long t in targets) { if (t < lo) lo = t; if (t > hi) hi = t; }
+
+            var buf = new byte[ChunkSize];
+            var words = new long[ChunkSize / 8];
+
+            foreach (var r in mem.Regions())
+            {
+                if (writableOnly && !r.Writable) continue;
+                for (long off = 0; off < r.Size; off += ChunkSize)
+                {
+                    if (cancelled != null && cancelled()) return hits;
+
+                    int want = (int)Math.Min(ChunkSize, r.Size - off);
+                    int got = mem.Read(r.Base + off, buf, want);
+                    int n = got / 8;
+                    if (n == 0) continue;
+
+                    Buffer.BlockCopy(buf, 0, words, 0, n * 8);
+                    for (int i = 0; i < n; i++)
+                    {
+                        long v = words[i];
+                        if (v < lo || v > hi) continue;       // cheap range check before the hash lookup
+                        if (!targets.Contains(v)) continue;
+                        hits.Add(r.Base + off + (long)i * 8);
+                        if (hits.Count >= MaxHits) return hits;
+                    }
+                }
+            }
+            return hits;
+        }
+
+        public static long ReadLong(IProcessMemory mem, long address)
+        {
+            var b = new byte[8];
+            return mem.Read(address, b, 8) < 8 ? 0 : BitConverter.ToInt64(b, 0);
+        }
+
+        public static bool TryReadFloat(IProcessMemory mem, long address, out float value)
+        {
+            var b = new byte[4];
+            if (mem.Read(address, b, 4) < 4) { value = 0f; return false; }
+            value = BitConverter.ToSingle(b, 0);
+            return true;
+        }
+
+        public static bool SaneTimer(float v)
+        {
+            return !float.IsNaN(v) && !float.IsInfinity(v) && v >= 0f && v < 10000000f;
+        }
+
+        // ------------------------------------------------------------------ discovery
+
+        public static IgtDiscoveryResult Discover(IProcessMemory mem, IgtOptions opt, Action<string> log, Func<bool> cancelled)
+        {
+            if (log == null) log = s => { };
+            var res = new IgtDiscoveryResult();
+            var sw = Stopwatch.StartNew();
+
+            // 1) the class name string (lives in the assembly's metadata)
+            var strs = FindBytes(mem, Encoding.ASCII.GetBytes(opt.ClassName + "\0"), cancelled);
+            log("scan 1: " + strs.Count + " occurrence(s) of \"" + opt.ClassName + "\"  (" + sw.ElapsedMilliseconds + " ms)");
+            if (strs.Count == 0) return res;
+            res.ClassFound = true;
+
+            // 2) pointers to that string = MonoClass.name fields
+            sw.Reset(); sw.Start();
+            var nameLocs = FindWords(mem, new HashSet<long>(strs), true, cancelled);
+            log("scan 2: " + nameLocs.Count + " pointer(s) to the name  (" + sw.ElapsedMilliseconds + " ms)");
+
+            // the class struct starts some unknown (version dependent) number of bytes before the name pointer
+            var classOf = new Dictionary<long, long>();
+            foreach (long n in nameLocs)
+                foreach (int o in opt.NameOffsets)
+                    classOf[n - o] = n;
+            if (classOf.Count == 0) return res;
+
+            // 3) MonoVTable.klass (its first field) points at the class struct
+            sw.Reset(); sw.Start();
+            var classHits = FindWords(mem, new HashSet<long>(classOf.Keys), true, cancelled);
+            foreach (long h in classHits)
+            {
+                long k = ReadLong(mem, h);
+                if (!classOf.ContainsKey(k)) continue;
+                if (h >= k - 8 && h < k + 0x20) continue;          // the class struct's own element_class / cast_class
+                if (ReadLong(mem, h + 0x10) < 0x10000) continue;   // MonoVTable.domain must look like a pointer
+                res.VTables.Add(h);
+                if (res.VTables.Count >= 64) break;
+            }
+            log("scan 3: " + classHits.Count + " pointer(s) to class candidates, " + res.VTables.Count + " look like vtables  (" + sw.ElapsedMilliseconds + " ms)");
+            if (res.VTables.Count == 0) return res;
+
+            return FindInstances(mem, opt, res, log, cancelled);
+        }
+
+        /// <summary>Re-scan for objects (and the static chain) using vtables found earlier.</summary>
+        public static IgtDiscoveryResult FindInstances(IProcessMemory mem, IgtOptions opt, IgtDiscoveryResult res, Action<string> log, Func<bool> cancelled)
+        {
+            if (log == null) log = s => { };
+            var sw = Stopwatch.StartNew();
+
+            // 4) every instance starts with a pointer to its vtable
+            var objs = FindWords(mem, new HashSet<long>(res.VTables), true, cancelled);
+            var objSet = new HashSet<long>(objs);
+            log("scan 4: " + objs.Count + " object header(s) pointing at those vtables  (" + sw.ElapsedMilliseconds + " ms)");
+
+            // 5) after the vtable's method slots comes a pointer to the static data block;
+            //    its first static field is the active instance, which is what the autosplitter follows
+            res.ChainPointer = 0;
+            res.ChainSlot = 0;
+            foreach (long h in res.VTables)
+            {
+                var buf = new byte[0x300];
+                int got = mem.Read(h, buf, buf.Length);
+                for (int i = 0x30; i + 8 <= got; i += 8)
+                {
+                    long p = BitConverter.ToInt64(buf, i);
+                    if (p < 0x10000 || (p & 7) != 0) continue;
+                    long x = ReadLong(mem, p);
+                    if (x != 0 && objSet.Contains(x))
+                    {
+                        res.ChainPointer = p;
+                        res.ChainSlot = h + i;
+                        break;
+                    }
+                }
+                if (res.ChainPointer != 0) break;
+            }
+            log(res.ChainPointer != 0
+                ? "static chain found: slot 0x" + res.ChainSlot.ToString("X") + " -> static block 0x" + res.ChainPointer.ToString("X")
+                : "static chain not found (falling back to watching instances)");
+
+            res.Instances.Clear();
+            foreach (long o in objs)
+            {
+                float v;
+                if (!TryReadFloat(mem, o + opt.TimerOffset, out v) || !SaneTimer(v)) continue;
+                res.Instances.Add(o);
+                if (res.Instances.Count >= 64) break;
+            }
+            log(res.Instances.Count + " instance candidate(s) with a plausible timer at +0x" + opt.TimerOffset.ToString("X"));
+            return res;
+        }
+    }
+}

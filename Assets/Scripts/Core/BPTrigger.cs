@@ -1,0 +1,160 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace BPChecklist
+{
+    /// <summary>
+    /// Turns a trigger string from checklist.json into true/false using a save snapshot.
+    ///
+    ///   "event:Dovecote_Added"        a BPEvent name; resolved to a save field via aliases or name matching
+    ///   "field:Room 46 Reached"       a raw save field: true, or an integer &gt;= 1
+    ///   "field:Chess Power>=3"        a raw save field with a minimum integer value
+    ///   "field:Reservoir Level<=6"    ... or a maximum
+    ///   "room:PLANETARIUM"            RoomRecords draft count &gt;= 1 (or "room:NAME>=2"); names ignore case/spacing
+    /// </summary>
+    public static class BPTrigger
+    {
+        static readonly Regex SpecRe = new Regex(
+            @"^\s*(event|field|room)\s*:\s*(.+?)\s*(?:(>=|<=)\s*(\d+))?\s*$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// BPEvent name -> trigger spec. Every field/room named here was checked against a real save file.
+        /// Everything else falls back to name matching; add your own in event_aliases.json.
+        /// </summary>
+        public static readonly Dictionary<string, string> Aliases =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            // found floorplans
+            { "Conservatory_Floorplan_Found",    "field:Conservatory Added" },
+            { "Planetarium_Floorplan_Found",     "field:Planetarium Added" },
+            { "Lost_and_Found_Floorplan_Found",  "field:Lost&Found Added" },
+            { "Treasure_Trove_Floorplan_Found",  "field:Treasure Trove Added" },
+            { "Throne_Room_Floorplan_Found",     "field:Throne Room Added" },
+            { "Mechanarium_Floorplan_Found",     "field:Mechanarium Added" },
+            { "Tunnel_Floorplan_Found",          "field:Tunnel Added" },
+            { "Closed_Exhibit_Floorplan_Found",  "field:Closed Exhibit Added" },
+
+            // Drafting Studio additions
+            { "Dovecote_Added",   "field:Dovecote Added" },
+            { "Kennel_Added",     "field:The Kennel Added" },
+            { "Casino_Added",     "field:Casino Added" },
+            { "Clocktower_Added", "field:Clock Tower Added" },
+            { "Classroom_Added",  "field:Classroom Added" },
+            { "Solarium_Added",   "field:Solarium Added" },
+            { "Vestibule_Added",  "field:Vestibule Added" },
+            { "Dormitory_Added",  "field:Dormitory Added" },
+
+            // milestones
+            { "Room_46_reached",  "field:Room 46 Reached" },
+            { "Explorers_trophy", "field:Trophy Explorers" },
+
+            // prerequisites
+            { "Gas_Orchard",      "field:Gas Flame - Orchard" },
+            { "Gas_Gemstone",     "field:Gas Flame - Gemstone" },
+            { "Gas_Hovel",        "field:Gas Flame - Hovel" },
+            { "Gas_Schoolhouse",  "field:Gas Flame - Schoolhouse" },
+            { "Gemstone_Cavern_Unlocked",   "field:Gemstone Cavern Open" },
+            { "Orchard_Unlocked",           "field:Apple Orchard Open" },
+            { "Foundation_Elevator_Lowered","field:Foundation Elevator Down" },
+            { "Foundation_Drafted",         "room:THE FOUNDATION" },
+
+            // basement: the reservoir starts at 14 and counts as drained once it is set to 13 (or lower)
+            { "Reservoir_Drained",          "field:Reservoir Level<=13" },
+
+            // walls knocked down
+            { "Basement_Wall_Knocked",      "field:BrickWall-Basement" },
+            { "Secret_Garden_Knocked",      "field:BrickWall-SecretGarden" },
+            { "Greenhouse_Knocked",         "field:BrickWall-GreenHouse" },
+            { "Weight_Room_Knocked",        "field:BrickWall-WeightRoom" },
+        };
+
+        /// <summary>Returns a field/room spec for an event name, or null if nothing in the save matches.</summary>
+        public static string ResolveEvent(string eventName, BPSnapshot snap)
+        {
+            string spec;
+            if (Aliases.TryGetValue(eventName, out spec)) return spec;
+
+            if (snap != null)
+            {
+                if (snap.fieldIndex == null) snap.fieldIndex = BuildIndex(snap.fields.Keys);
+                string key;
+                if (snap.fieldIndex.TryGetValue(Norm(eventName), out key)) return "field:" + key;
+            }
+            return null;
+        }
+
+        public static bool Evaluate(string trigger, BPSnapshot snap)
+        {
+            return Evaluate(trigger, snap, 0);
+        }
+
+        static bool Evaluate(string trigger, BPSnapshot snap, int depth)
+        {
+            if (snap == null || string.IsNullOrWhiteSpace(trigger) || depth > 2) return false;
+
+            var m = SpecRe.Match(trigger);
+            if (!m.Success) return false;
+
+            string kind = m.Groups[1].Value.ToLowerInvariant();
+            string key = m.Groups[2].Value;
+            string op = m.Groups[3].Success ? m.Groups[3].Value : ">=";
+            int limit = 1;
+            if (m.Groups[4].Success) int.TryParse(m.Groups[4].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out limit);
+
+            switch (kind)
+            {
+                case "event":
+                    string spec = ResolveEvent(key, snap);
+                    return spec != null && Evaluate(spec, snap, depth + 1);
+
+                case "room":
+                    int count;
+                    if (snap.rooms.TryGetValue(key, out count)) return Compare(count, op, limit);
+                    // "Root Cellar" also matches "ROOT_CELLAR" / "RootCellar"
+                    if (snap.roomIndex == null) snap.roomIndex = BuildIndex(snap.rooms.Keys);
+                    string realRoom;
+                    return snap.roomIndex.TryGetValue(Norm(key), out realRoom) && Compare(snap.rooms[realRoom], op, limit);
+
+                default: // field
+                    string raw;
+                    return snap.fields.TryGetValue(key, out raw) && Truthy(raw, op, limit);
+            }
+        }
+
+        static bool Compare(int value, string op, int limit)
+        {
+            return op == "<=" ? value <= limit : value >= limit;
+        }
+
+        static bool Truthy(string raw, string op, int limit)
+        {
+            if (string.Equals(raw, "true", StringComparison.OrdinalIgnoreCase)) return Compare(1, op, limit);
+            if (string.Equals(raw, "false", StringComparison.OrdinalIgnoreCase)) return Compare(0, op, limit) && op == "<=";
+            int n;
+            return int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out n) && Compare(n, op, limit);
+        }
+
+        static Dictionary<string, string> BuildIndex(IEnumerable<string> keys)
+        {
+            var index = new Dictionary<string, string>();
+            foreach (var k in keys)
+            {
+                string n = Norm(k);
+                if (!index.ContainsKey(n)) index[n] = k;
+            }
+            return index;
+        }
+
+        static string Norm(string s)
+        {
+            var sb = new StringBuilder(s.Length);
+            foreach (char c in s)
+                if (char.IsLetterOrDigit(c)) sb.Append(char.ToLowerInvariant(c));
+            return sb.ToString();
+        }
+    }
+}

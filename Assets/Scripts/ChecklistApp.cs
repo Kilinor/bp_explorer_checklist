@@ -1,0 +1,604 @@
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace BPChecklist
+{
+    /// <summary>
+    /// Drop this on an empty GameObject in an empty scene and press Play.
+    /// Builds the whole UI at runtime (no prefabs needed). Requires the Unity UI (uGUI) package.
+    ///
+    /// Split over three files:
+    ///   ChecklistApp.cs           state, lifecycle, run start/stop, refresh
+    ///   ChecklistApp.Layout.cs    building the UI
+    ///   ChecklistApp.Settings.cs  the settings panel
+    /// </summary>
+    public partial class ChecklistApp : MonoBehaviour
+    {
+        const string DefinitionFile = "checklist.json";
+        const string ProgressFile = "progress.json";
+        const string CompactPref = "bp_compact";
+        const string WindowInitPref = "bp_window_init";
+        const float FontScale = 0.85f; // all text sizes below are multiplied by this
+
+        static readonly Color BgColor      = new Color(0.06f, 0.07f, 0.10f);
+        static readonly Color PanelColor   = new Color(0.10f, 0.12f, 0.17f);
+        static readonly Color RowColor     = new Color(0.14f, 0.16f, 0.22f);
+        static readonly Color RowHover     = new Color(0.19f, 0.22f, 0.30f);
+        static readonly Color CurrentColor = new Color(0.16f, 0.26f, 0.42f);
+        static readonly Color BoxColor     = new Color(0.05f, 0.06f, 0.09f);
+        static readonly Color AccentColor  = new Color(0.45f, 0.70f, 1.00f);
+        static readonly Color DoneColor    = new Color(0.35f, 0.85f, 0.55f);
+        static readonly Color TextColor    = new Color(0.93f, 0.95f, 0.98f);
+        static readonly Color MutedColor   = new Color(0.54f, 0.58f, 0.65f);
+
+        class RowView
+        {
+            public Toggle toggle;
+            public Text label;
+            public Text split;
+            public RectTransform rect;
+            public string baseText;
+            public bool grouped;     // lives inside a group line, so the group controls its visibility
+            public int counterMax;   // > 0: counter item ("Outer 3/8")
+        }
+
+        class SectionView
+        {
+            public Text header;
+            public string title;
+            public bool collapsed;
+            public bool collapseOnStart;
+            public List<string> ids = new List<string>();
+            public List<GameObject> blocks = new List<GameObject>(); // rows / group lines belonging to this section
+        }
+
+        class GroupView
+        {
+            public RectTransform rect;
+            public List<string> ids = new List<string>();
+        }
+
+        ChecklistDefinition def;
+        ProgressData progress;
+        string progressPath;
+
+        readonly List<string> order = new List<string>();
+        readonly Dictionary<string, ItemState> states = new Dictionary<string, ItemState>();
+        readonly Dictionary<string, RowView> rows = new Dictionary<string, RowView>();
+        readonly List<SectionView> sections = new List<SectionView>();
+        readonly List<GroupView> groups = new List<GroupView>();
+
+        // layout
+        bool compact;
+        GameObject canvasGo;
+        int HeaderH { get { return compact ? 56 : 180; } }
+        int FooterH { get { return compact ? 40 : 0; } }
+
+        Font font;
+        RectTransform content, viewport, barFill;
+        ScrollRect scroll;
+        Text timerText, progressText, startLabel, resetLabel;
+
+        // run state
+        bool running;
+        bool resetArmed;
+        float resetArmedUntil;
+        float nextSave;
+
+        // save-file autotracking
+        BPSaveMonitor monitor;
+        readonly Dictionary<string, string> triggers = new Dictionary<string, string>();
+        readonly HashSet<string> autoSuppressed = new HashSet<string>(); // items the user manually unchecked
+        System.DateTime ignoreSavesBeforeUtc = System.DateTime.MinValue;
+        Text autoText;
+        string lastAutoStatus;
+
+        // timer start/stop
+        RegionWatcher startWatcher;   // steps icon appears (Day 1)  -> start
+        RegionWatcher stopWatcher;    // Explorer Trophy disappears  -> stop
+        IgtReader igt;                // the game's own timer, read from its memory
+        bool igtDriven;               // this run was started by IGT, so the displayed time is the game's timer
+
+        // ------------------------------------------------------------------ lifecycle
+
+        void Awake()
+        {
+            Application.runInBackground = true; // keep timing while the game has focus
+            InitWindow();
+            LoadData();
+            compact = PlayerPrefs.GetInt(CompactPref, 1) == 1; // small stream layout by default
+            BuildUI();
+            RefreshAll();
+            UpdateTimerText();
+            UpdateStartLabel();
+
+            monitor = gameObject.AddComponent<BPSaveMonitor>();
+            monitor.SnapshotUpdated += OnSnapshot;
+
+            // Timing starts when the step counter appears on Day 1 (screen watcher, calibrated in Settings) ...
+            startWatcher = gameObject.AddComponent<RegionWatcher>();
+            startWatcher.Initialize("start", WatchMode.Appear, 16, 16, 220, 110, false, 0.1f, 3);
+            startWatcher.Triggered += OnStartIconAppeared;
+            if (!PlayerPrefs.HasKey("bp_start_watch_on"))
+            {
+                // an earlier version shipped with this watcher switched off; turn it on once
+                startWatcher.SetEnabled(true);
+                PlayerPrefs.SetInt("bp_start_watch_on", 1);
+            }
+            if (progress.elapsed > 0.01f) startWatcher.Disarm(); // resuming a run that already has time on the clock
+
+            // ... and stops the frame the Explorer Trophy disappears after being clicked.
+            stopWatcher = gameObject.AddComponent<RegionWatcher>();
+            stopWatcher.Initialize("stop", WatchMode.Disappear, -150, -150, 300, 300, true, 0.033f, 2);
+            stopWatcher.Triggered += OnTrophyGone;
+            stopWatcher.Disarm(); // armed once a run starts
+
+            // True in-game time: when the game's timer starts counting, our timer starts and then follows it.
+            igt = gameObject.AddComponent<IgtReader>();
+            igt.Started += OnIgtStarted;
+            if (progress.elapsed > 0.01f) igt.Disarm(); // resuming a run that already has time on the clock
+        }
+
+        void Start()
+        {
+            if (EventSystem.current == null)
+            {
+                var es = new GameObject("EventSystem", typeof(EventSystem));
+#if ENABLE_INPUT_SYSTEM && !ENABLE_LEGACY_INPUT_MANAGER
+                es.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
+#else
+                es.AddComponent<StandaloneInputModule>();
+#endif
+            }
+        }
+
+        void Update()
+        {
+            if (QuitPressed()) { QuitApp(); return; }
+            if (settingsGo != null && EscapePressed()) CloseSettings();
+
+            if (running)
+            {
+                if (igtDriven && igt != null && igt.Active) progress.elapsed = igt.TotalSeconds; // the game's own clock
+                else progress.elapsed += Time.unscaledDeltaTime;
+                UpdateTimerText();
+                if (Time.unscaledTime > nextSave)
+                {
+                    Save();
+                    nextSave = Time.unscaledTime + 10f;
+                }
+            }
+
+            if (monitor != null && autoText != null && monitor.Status != lastAutoStatus)
+            {
+                lastAutoStatus = monitor.Status;
+                autoText.text = lastAutoStatus;
+            }
+
+            RefreshSettingsLive();
+
+            if (resetArmed && Time.unscaledTime > resetArmedUntil)
+            {
+                resetArmed = false;
+                resetLabel.text = "Reset";
+            }
+        }
+
+        void OnApplicationPause(bool paused) { if (paused) Save(); }
+        void OnApplicationFocus(bool focus) { if (!focus) Save(); }
+        void OnApplicationQuit() { Save(); }
+
+        // ---- window + exit
+
+        void InitWindow()
+        {
+#if !UNITY_EDITOR
+            // small windowed area by default (the user can still resize it)
+            if (Screen.fullScreenMode != FullScreenMode.Windowed) Screen.fullScreenMode = FullScreenMode.Windowed;
+            if (!PlayerPrefs.HasKey(WindowInitPref))
+            {
+                PlayerPrefs.SetInt(WindowInitPref, 1);
+                Screen.SetResolution(380, 640, FullScreenMode.Windowed);
+            }
+#endif
+        }
+
+        static bool QuitPressed()
+        {
+#if ENABLE_INPUT_SYSTEM && !ENABLE_LEGACY_INPUT_MANAGER
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            return kb != null && kb.qKey.wasPressedThisFrame && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed);
+#else
+            return Input.GetKeyDown(KeyCode.Q) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl));
+#endif
+        }
+
+        static bool EscapePressed()
+        {
+#if ENABLE_INPUT_SYSTEM && !ENABLE_LEGACY_INPUT_MANAGER
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            return kb != null && kb.escapeKey.wasPressedThisFrame;
+#else
+            return Input.GetKeyDown(KeyCode.Escape);
+#endif
+        }
+
+        void QuitApp()
+        {
+            Save();
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
+        // ------------------------------------------------------------------ data
+
+        void LoadData()
+        {
+            string dir = Application.persistentDataPath;
+            string defPath = Path.Combine(dir, DefinitionFile);
+            progressPath = Path.Combine(dir, ProgressFile);
+            Debug.Log("[BPChecklist] Data folder: " + dir);
+
+            string json = null;
+            try
+            {
+                if (File.Exists(defPath))
+                {
+                    json = File.ReadAllText(defPath);
+                }
+                else
+                {
+                    var asset = Resources.Load<TextAsset>("default_checklist");
+                    if (asset != null)
+                    {
+                        json = asset.text;
+                        File.WriteAllText(defPath, json); // editable copy
+                    }
+                }
+                if (!string.IsNullOrEmpty(json)) def = JsonUtility.FromJson<ChecklistDefinition>(json);
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[BPChecklist] Could not read checklist: " + e.Message);
+            }
+
+            if (def == null || def.sections == null)
+            {
+                def = new ChecklistDefinition { title = "Checklist not found / invalid JSON" };
+            }
+
+            // load saved progress
+            progress = null;
+            try
+            {
+                if (File.Exists(progressPath))
+                    progress = JsonUtility.FromJson<ProgressData>(File.ReadAllText(progressPath));
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("[BPChecklist] Progress file unreadable, starting fresh: " + e.Message);
+            }
+            if (progress == null) progress = new ProgressData();
+            if (progress.collapsed == null) progress.collapsed = new List<string>();
+
+            var saved = new Dictionary<string, ItemState>();
+            if (progress.items != null)
+                foreach (var s in progress.items)
+                    if (s != null && !string.IsNullOrEmpty(s.id)) saved[s.id] = s;
+
+            // make ids unique + build state table in checklist order
+            var seen = new HashSet<string>();
+            for (int si = 0; si < def.sections.Count; si++)
+            {
+                var sec = def.sections[si];
+                if (sec == null || sec.items == null) continue;
+                for (int ii = 0; ii < sec.items.Count; ii++)
+                {
+                    var item = sec.items[ii];
+                    if (item == null) continue;
+                    if (string.IsNullOrEmpty(item.id) || !seen.Add(item.id))
+                    {
+                        item.id = "s" + si + "_i" + ii;
+                        seen.Add(item.id);
+                    }
+                    ItemState st;
+                    if (!saved.TryGetValue(item.id, out st)) st = new ItemState { id = item.id };
+                    states[item.id] = st;
+                    order.Add(item.id);
+                    if (!string.IsNullOrWhiteSpace(item.trigger)) triggers[item.id] = item.trigger;
+                }
+            }
+
+            progress.items = new List<ItemState>();
+            foreach (var id in order) progress.items.Add(states[id]);
+        }
+
+        void Save()
+        {
+            if (progress == null) return;
+            try { File.WriteAllText(progressPath, JsonUtility.ToJson(progress, true)); }
+            catch (System.Exception e) { Debug.LogWarning("[BPChecklist] Save failed: " + e.Message); }
+        }
+
+        // ------------------------------------------------------------------ run start / stop
+
+        // Timing starts when the step counter appears on Day 1. Only a fresh run (clock at zero) can start.
+        void StartRun(float alreadyElapsed)
+        {
+            if (running || progress.elapsed > 0.01f) return;
+            progress.elapsed = Mathf.Max(0f, alreadyElapsed);
+            running = true;
+            nextSave = Time.unscaledTime + 10f;
+
+            startWatcher.Disarm();
+            stopWatcher.Arm();
+            CollapseStartSections();
+
+            UpdateTimerText();
+            UpdateStartLabel();
+            Save();
+        }
+
+        // Timing stops the frame the Explorer Trophy disappears after being clicked.
+        void StopRun(float backdateSeconds)
+        {
+            if (!running) return;
+            running = false;
+            if (igtDriven && igt != null && igt.Active) progress.elapsed = igt.TotalSeconds;
+            progress.elapsed = Mathf.Max(0f, progress.elapsed - backdateSeconds);
+            stopWatcher.Disarm();
+
+            CheckItem("fin_stop");
+            UpdateTimerText();
+            UpdateStartLabel();
+            Save();
+        }
+
+        void OnStartIconAppeared() { StartRun(startWatcher.LeadSeconds); }
+
+        void OnIgtStarted()
+        {
+            if (running || progress.elapsed > 0.01f) return; // only a fresh run can start
+            igtDriven = true;
+            StartRun(igt.TotalSeconds);
+        }
+        void OnTrophyGone() { StopRun(stopWatcher.LeadSeconds); }
+
+        void OnStartPauseClicked()
+        {
+            if (!running && progress.elapsed <= 0.01f) { StartRun(0f); return; }
+            running = !running;
+            nextSave = Time.unscaledTime + 10f;
+            UpdateStartLabel();
+            Save();
+        }
+
+        void OnResetClicked()
+        {
+            if (!resetArmed)
+            {
+                resetArmed = true;
+                resetArmedUntil = Time.unscaledTime + 3f;
+                resetLabel.text = "Sure?";
+                return;
+            }
+
+            resetArmed = false;
+            resetLabel.text = "Reset";
+            ignoreSavesBeforeUtc = System.DateTime.UtcNow; // don't re-apply the previous run's save
+            autoSuppressed.Clear();
+            startWatcher.Arm();                             // wait for the next steps-icon appearance
+            stopWatcher.Disarm();
+            igtDriven = false;
+            igt.ResetRun();                                 // forget the accumulated days; wait for the next IGT start
+            running = false;
+            progress.elapsed = 0f;
+            foreach (var kv in states) { kv.Value.done = false; kv.Value.time = 0f; kv.Value.count = 0; }
+            foreach (var kv in rows) kv.Value.toggle.SetIsOnWithoutNotify(false);
+
+            // show every section again for the new run
+            progress.collapsed.Clear();
+            foreach (var sv in sections) sv.collapsed = false;
+
+            content.anchoredPosition = Vector2.zero;
+            RefreshAll();
+            UpdateTimerText();
+            UpdateStartLabel();
+            Save();
+        }
+
+        void OnNextClicked()
+        {
+            string id = FirstUndone();
+            if (id == null) return;
+            rows[id].toggle.isOn = true;      // fires OnToggled
+            ScrollTo(FirstUndone());
+        }
+
+        // ------------------------------------------------------------------ items, sections
+
+        void OnToggled(string id, bool value)
+        {
+            var s = states[id];
+            var rv = rows[id];
+
+            if (rv.counterMax > 0)
+            {
+                // counter: each click adds one; clicking a finished counter steps it back by one
+                s.count = value ? Mathf.Min(rv.counterMax, s.count + 1) : Mathf.Max(0, rv.counterMax - 1);
+                bool complete = s.count >= rv.counterMax;
+                s.done = complete;
+                s.time = complete ? progress.elapsed : 0f;
+                rv.toggle.SetIsOnWithoutNotify(complete);
+                RefreshAll();
+                Save();
+                return;
+            }
+
+            if (value) autoSuppressed.Remove(id); else autoSuppressed.Add(id);
+            s.done = value;
+            s.time = value ? progress.elapsed : 0f;
+            RefreshAll();
+            Save();
+        }
+
+        void CheckItem(string id)
+        {
+            ItemState st;
+            RowView rv;
+            if (!states.TryGetValue(id, out st) || st.done || !rows.TryGetValue(id, out rv)) return;
+            st.done = true;
+            st.time = progress.elapsed;
+            rv.toggle.SetIsOnWithoutNotify(true);
+            RefreshAll();
+        }
+
+        void ToggleSection(SectionView sv)
+        {
+            sv.collapsed = !sv.collapsed;
+            if (sv.collapsed) { if (!progress.collapsed.Contains(sv.title)) progress.collapsed.Add(sv.title); }
+            else progress.collapsed.Remove(sv.title);
+            Save();
+            RefreshAll();
+        }
+
+        void CollapseStartSections()
+        {
+            bool changed = false;
+            foreach (var sv in sections)
+            {
+                if (!sv.collapseOnStart || sv.collapsed) continue;
+                sv.collapsed = true;
+                if (!progress.collapsed.Contains(sv.title)) progress.collapsed.Add(sv.title);
+                changed = true;
+            }
+            if (changed) RefreshAll();
+        }
+
+        string FirstUndone()
+        {
+            foreach (var id in order) if (!states[id].done) return id;
+            return null;
+        }
+
+        void ScrollTo(string id)
+        {
+            if (id == null) return;
+            if (compact) { content.anchoredPosition = Vector2.zero; return; }
+            LayoutRebuilder.ForceRebuildLayoutImmediate(content);
+            float distFromTop = -content.InverseTransformPoint(rows[id].rect.position).y;
+            float max = Mathf.Max(0f, content.rect.height - viewport.rect.height);
+            content.anchoredPosition = new Vector2(0f, Mathf.Clamp(distFromTop - 140f, 0f, max));
+        }
+
+        // Called on the main thread whenever the save file has been re-read.
+        void OnSnapshot(BPSnapshot snap)
+        {
+            if (snap.fileWriteUtc <= ignoreSavesBeforeUtc) return; // save is older than the last Reset
+
+            bool changed = false;
+            foreach (var id in order)
+            {
+                ItemState st = states[id];
+                string trig;
+                if (st.done || autoSuppressed.Contains(id) || !triggers.TryGetValue(id, out trig)) continue;
+                if (!BPTrigger.Evaluate(trig, snap)) continue;
+
+                st.done = true;
+                st.time = progress.elapsed; // the save is written at end of day, so this is when we noticed
+                rows[id].toggle.SetIsOnWithoutNotify(true);
+                changed = true;
+            }
+
+            if (changed) { RefreshAll(); Save(); }
+        }
+
+        // ------------------------------------------------------------------ refresh
+
+        void RefreshAll()
+        {
+            string current = FirstUndone();
+            string lastDone = null;
+            int done = 0;
+            foreach (var id in order) if (states[id].done) { done++; lastDone = id; }
+
+            foreach (var id in order)
+            {
+                var rv = rows[id];
+                var st = states[id];
+                bool isCurrent = id == current;
+
+                // stream view: hide finished rows, but keep the most recent one so it can still be unchecked
+                if (!rv.grouped) rv.rect.gameObject.SetActive(!compact || !st.done || id == lastDone);
+
+                rv.label.text = rv.counterMax > 0 ? rv.baseText + "  " + st.count + "/" + rv.counterMax : rv.baseText;
+                rv.label.color = st.done ? MutedColor : TextColor;
+                if (rv.split != null) rv.split.text = st.done ? FormatTime(st.time, false) : "";
+
+                var c = rv.toggle.colors;
+                Color baseCol = isCurrent ? CurrentColor : RowColor;
+                c.normalColor = baseCol;
+                c.selectedColor = baseCol;
+                c.disabledColor = baseCol;
+                c.highlightedColor = isCurrent ? CurrentColor : RowHover;
+                c.pressedColor = RowHover;
+                c.fadeDuration = 0.05f;
+                rv.toggle.colors = c;
+            }
+
+            // stream view: a group line disappears once everything in it is done (except the most recent step)
+            foreach (var g in groups)
+            {
+                bool show = !compact;
+                foreach (var gid in g.ids)
+                    if (!states[gid].done || gid == lastDone) { show = true; break; }
+                g.rect.gameObject.SetActive(show);
+            }
+
+            foreach (var sv in sections)
+            {
+                int d = 0;
+                bool anyVisible = false;
+                foreach (var id in sv.ids)
+                {
+                    if (states[id].done) d++;
+                    if (rows[id].rect.gameObject.activeInHierarchy) anyVisible = true;
+                }
+                sv.header.text = (sv.collapsed ? "+ " : "- ") + sv.title + "   " + d + "/" + sv.ids.Count;
+                sv.header.gameObject.SetActive(!compact || anyVisible);
+
+                if (sv.collapsed)
+                    foreach (var b in sv.blocks) b.SetActive(false);
+            }
+
+            int total = order.Count;
+            float frac = total > 0 ? (float)done / total : 0f;
+            progressText.text = compact
+                ? done + "/" + total
+                : done + " / " + total + " steps   •   " + Mathf.RoundToInt(frac * 100f) + "%";
+            barFill.anchorMax = new Vector2(frac, 1);
+            if (compact && content != null) content.anchoredPosition = Vector2.zero;
+        }
+
+        void UpdateTimerText() { timerText.text = FormatTime(progress.elapsed, true); }
+
+        void UpdateStartLabel()
+        {
+            startLabel.text = running ? "Pause" : (progress.elapsed > 0.01f ? "Resume" : "Start");
+        }
+
+        static string FormatTime(float t, bool centis)
+        {
+            int total = Mathf.FloorToInt(t);
+            int h = total / 3600, m = (total % 3600) / 60, s = total % 60;
+            string core = h > 0 ? h + ":" + m.ToString("00") + ":" + s.ToString("00") : m + ":" + s.ToString("00");
+            return centis ? core + "." + Mathf.FloorToInt((t - total) * 100f).ToString("00") : core;
+        }
+    }
+}

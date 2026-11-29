@@ -1,0 +1,319 @@
+{
+  "title": "Blue Prince - Explorer%",
+  "sections": [
+    {
+      "title": "Before the run",
+      "collapseOnStart": true,
+      "items": [
+        {
+          "id": "pre_rules",
+          "text": "Re-read the current Explorer% rules",
+          "note": "speedrun.com > Blue Prince Category Extensions. Check timing start/end, profile/save rules, allowed tech"
+        },
+        {
+          "id": "pre_tools",
+          "text": "Timer + recording ready",
+          "note": "LiveSplit / OBS, single-segment video if the category requires it"
+        }
+      ]
+    },
+    {
+      "title": "Prerequisites",
+      "items": [
+        {
+          "id": "req_flame_orch",
+          "text": "Orchard",
+          "group": "Four Flames",
+          "trigger": "event:Gas_Orchard"
+        },
+        {
+          "id": "req_flame_gem",
+          "text": "Gemstone",
+          "group": "Four Flames",
+          "trigger": "event:Gas_Gemstone"
+        },
+        {
+          "id": "req_flame_hovel",
+          "text": "Hovel",
+          "group": "Four Flames",
+          "trigger": "event:Gas_Hovel"
+        },
+        {
+          "id": "req_flame_school",
+          "text": "Schoolhouse",
+          "group": "Four Flames",
+          "trigger": "event:Gas_Schoolhouse"
+        },
+        {
+          "id": "req_chess_knight",
+          "text": "Knight",
+          "group": "Chess",
+          "trigger": "event:Chess_Selection_Knight"
+        },
+        {
+          "id": "req_chess_king",
+          "text": "King",
+          "group": "Chess",
+          "trigger": "event:Chess_Selection_King"
+        },
+        {
+          "id": "req_perm_gem",
+          "text": "Gemstone",
+          "group": "Permanent Additions",
+          "trigger": "event:Gemstone_Cavern_Unlocked"
+        },
+        {
+          "id": "req_perm_orchard",
+          "text": "Orchard",
+          "group": "Permanent Additions",
+          "trigger": "event:Orchard_Unlocked"
+        },
+        {
+          "id": "req_perm_grotto",
+          "text": "Blackbridge",
+          "group": "Permanent Additions",
+          "trigger": "field:Grotto Open"
+        },
+        {
+          "id": "req_tomb_cart",
+          "text": "Cart pulled",
+          "group": "Tomb"
+        },
+        {
+          "id": "req_foundation",
+          "text": "Rear control",
+          "group": "Foundation",
+          "trigger": "event:Foundation_Elevator_Lowered"
+        },
+        {
+          "id": "req_foundation_drafted",
+          "text": "Drafted",
+          "group": "Foundation",
+          "trigger": "event:Foundation_Drafted"
+        },
+        {
+          "id": "req_bsmt_hammer",
+          "text": "Powerhammer",
+          "group": "Basement",
+          "trigger": "event:Basement_Wall_Knocked"
+        },
+        {
+          "id": "req_bsmt_pump",
+          "text": "Pump Room",
+          "group": "Basement",
+          "trigger": "event:Reservoir_Drained"
+        },
+        {
+          "id": "req_redbox",
+          "text": "Powered",
+          "group": "Red Box"
+        }
+      ]
+    },
+    {
+      "title": "Unlocks",
+      "items": [
+        {
+          "id": "fp_conservatory",
+          "text": "Conservatory",
+          "group": "Floorplans",
+          "trigger": "event:Conservatory_Floorplan_Found"
+        },
+        {
+          "id": "fp_planetarium",
+          "text": "Planetarium",
+          "group": "Floorplans",
+          "trigger": "event:Planetarium_Floorplan_Found"
+        },
+        {
+          "id": "fp_lostfound",
+          "text": "Lost & Found",
+          "group": "Floorplans",
+          "trigger": "event:Lost_and_Found_Floorplan_Found"
+        },
+        {
+          "id": "fp_treasure",
+          "text": "Treasure Trove",
+          "group": "Floorplans",
+          "trigger": "event:Treasure_Trove_Floorplan_Found"
+        },
+        {
+          "id": "fp_throne",
+          "text": "Throne Room",
+          "group": "Floorplans",
+          "trigger": "event:Throne_Room_Floorplan_Found"
+        },
+        {
+          "id": "fp_mechanarium",
+          "text": "Mechanarium",
+          "group": "Floorplans",
+          "trigger": "event:Mechanarium_Floorplan_Found"
+        },
+        {
+          "id": "fp_tunnel",
+          "text": "Tunnel",
+          "group": "Floorplans",
+          "trigger": "event:Tunnel_Floorplan_Found"
+        },
+        {
+          "id": "fp_exhibit",
+          "text": "Closed Exhibit",
+          "group": "Floorplans",
+          "trigger": "event:Closed_Exhibit_Floorplan_Found"
+        },
+        {
+          "id": "add_dovecote",
+          "text": "Dovecote",
+          "group": "Studio additions",
+          "trigger": "event:Dovecote_Added"
+        },
+        {
+          "id": "add_kennel",
+          "text": "Kennel",
+          "group": "Studio additions",
+          "trigger": "event:Kennel_Added"
+        },
+        {
+          "id": "add_casino",
+          "text": "Casino",
+          "group": "Studio additions",
+          "trigger": "event:Casino_Added"
+        },
+        {
+          "id": "add_clocktower",
+          "text": "Clock Tower",
+          "group": "Studio additions",
+          "trigger": "event:Clocktower_Added"
+        },
+        {
+          "id": "add_classroom",
+          "text": "Classroom",
+          "group": "Studio additions",
+          "trigger": "event:Classroom_Added"
+        },
+        {
+          "id": "add_solarium",
+          "text": "Solarium",
+          "group": "Studio additions",
+          "trigger": "event:Solarium_Added"
+        },
+        {
+          "id": "add_vestibule",
+          "text": "Vestibule",
+          "group": "Studio additions",
+          "trigger": "event:Vestibule_Added"
+        },
+        {
+          "id": "add_dormitory",
+          "text": "Dormitory",
+          "group": "Studio additions",
+          "trigger": "event:Dormitory_Added"
+        }
+      ]
+    },
+    {
+      "title": "Rooms",
+      "items": [
+        {
+          "id": "room46",
+          "text": "Room 46 reached",
+          "trigger": "event:Room_46_reached"
+        },
+        {
+          "id": "rooms_blue",
+          "text": "Blue",
+          "group": "All drafted"
+        },
+        {
+          "id": "rooms_green",
+          "text": "Green",
+          "group": "All drafted"
+        },
+        {
+          "id": "rooms_purple",
+          "text": "Purple",
+          "group": "All drafted"
+        },
+        {
+          "id": "rooms_orange",
+          "text": "Orange",
+          "group": "All drafted"
+        },
+        {
+          "id": "rooms_yellow",
+          "text": "Yellow",
+          "group": "All drafted"
+        },
+        {
+          "id": "rooms_red",
+          "text": "Red",
+          "group": "All drafted"
+        },
+        {
+          "id": "out_toolshed",
+          "text": "Toolshed",
+          "group": "Outer",
+          "trigger": "room:Toolshed"
+        },
+        {
+          "id": "out_shrine",
+          "text": "Shrine",
+          "group": "Outer",
+          "trigger": "room:Shrine"
+        },
+        {
+          "id": "out_schoolhouse",
+          "text": "Schoolhouse",
+          "group": "Outer",
+          "trigger": "room:Schoolhouse"
+        },
+        {
+          "id": "out_hovel",
+          "text": "Hovel",
+          "group": "Outer",
+          "trigger": "room:Hovel"
+        },
+        {
+          "id": "out_rootcellar",
+          "text": "Root Cellar",
+          "group": "Outer",
+          "trigger": "room:Root Cellar"
+        },
+        {
+          "id": "out_tomb",
+          "text": "Tomb",
+          "group": "Outer",
+          "trigger": "room:Tomb"
+        },
+        {
+          "id": "out_tradingpost",
+          "text": "Trading Post",
+          "group": "Outer",
+          "trigger": "room:Trading Post"
+        },
+        {
+          "id": "out_shelter",
+          "text": "Shelter",
+          "group": "Outer",
+          "trigger": "room:Bomb Shelter"
+        }
+      ]
+    },
+    {
+      "title": "Finish",
+      "items": [
+        {
+          "id": "fin_trophy",
+          "text": "Explorer's Trophy",
+          "note": "Completed Mount Holly Directory",
+          "trigger": "event:Explorers_trophy"
+        },
+        {
+          "id": "fin_stop",
+          "text": "Stop timer",
+          "note": "Stops itself the frame the Explorer Trophy disappears after the click (see Settings)"
+        }
+      ]
+    }
+  ]
+}
