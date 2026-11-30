@@ -76,6 +76,11 @@ namespace BPChecklist
             statusText = NewText("Status", header, "", 11, TextAnchor.MiddleRight, MutedColor);
             Place(statusText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-24, -9), new Vector2(120, 18));
 
+            // personal best (finished runs, RTA at the Explorer Trophy)
+            pbText = NewText("PersonalBest", header, "", 12, TextAnchor.MiddleRight, MutedColor);
+            pbText.fontStyle = FontStyle.Bold;
+            Place(pbText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-12, -28), new Vector2(130, 18));
+
             // second line: IGT on the left, progress on the right
             igtText = NewText("Igt", header, "", 12, TextAnchor.MiddleLeft, MutedColor);
             Place(igtText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(14, -52), new Vector2(190, 18));

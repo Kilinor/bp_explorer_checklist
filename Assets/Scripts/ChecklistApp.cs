@@ -102,6 +102,8 @@ namespace BPChecklist
         string currentId;          // first unfinished step; its split column counts the segment live
         float segmentStart;        // run time of the latest split
         System.Diagnostics.Stopwatch rtaClock;   // running segment of the real-time clock (null while stopped/paused)
+        PersonalBest pb;           // best finished run, from pb.json (null = none yet)
+        Text pbText;
 
         // run state
         bool running;
@@ -127,6 +129,7 @@ namespace BPChecklist
         {
             Application.runInBackground = true; // keep timing while the game has focus
             InitWindow();
+            LoadPb();
             LoadData();
             compact = PlayerPrefs.GetInt(CompactPref, 1) == 1; // small stream layout by default
             BuildUI();
@@ -378,6 +381,7 @@ namespace BPChecklist
             RtaPause();
             progress.rta = System.Math.Max(0.0, progress.rta - backdateSeconds);
             stopWatcher.Disarm();
+            RecordFinish();
 
             CheckItem("fin_stop");
             UpdateTimerText();
@@ -399,7 +403,7 @@ namespace BPChecklist
         {
             if (!running && progress.elapsed <= 0.01f) { StartRun(0f); return; }
             running = !running;
-            if (running) RtaResume(); else RtaPause();
+            if (running) { RtaResume(); progress.finished = false; } else RtaPause();
             nextSave = Time.unscaledTime + 10f;
             UpdateTimerText();
             UpdateStartLabel();
@@ -428,6 +432,8 @@ namespace BPChecklist
             progress.elapsed = 0f;
             rtaClock = null;
             progress.rta = 0;
+            progress.finished = false;
+            progress.pbBefore = 0;
             foreach (var kv in states) { kv.Value.done = false; kv.Value.time = 0f; kv.Value.count = 0; }
             foreach (var kv in rows) kv.Value.toggle.SetIsOnWithoutNotify(false);
 
@@ -681,6 +687,7 @@ namespace BPChecklist
         {
             timerText.text = FormatTime(RunTime, true);
             timerText.color = running ? TextColor : MutedColor;
+            UpdatePbText();
 
             if (igtText != null)
             {
@@ -689,6 +696,80 @@ namespace BPChecklist
                 igtText.text = showIgt ? "IGT " + FormatTime(progress.elapsed, true) : "IGT  --";
                 igtText.color = igtDriven && igtLive ? AccentColor : MutedColor;
             }
+        }
+
+        // ---- personal best (RTA at the Explorer Trophy)
+
+        string PbPath { get { return System.IO.Path.Combine(Application.persistentDataPath, "pb.json"); } }
+
+        void LoadPb()
+        {
+            pb = null;
+            try
+            {
+                if (System.IO.File.Exists(PbPath)) pb = JsonUtility.FromJson<PersonalBest>(System.IO.File.ReadAllText(PbPath));
+            }
+            catch (System.Exception e) { Debug.LogWarning("[BPChecklist] pb.json: " + e.Message); }
+            if (pb != null && pb.rta <= 0) pb = null;
+        }
+
+        void SavePb()
+        {
+            try
+            {
+                if (pb == null) { if (System.IO.File.Exists(PbPath)) System.IO.File.Delete(PbPath); }
+                else System.IO.File.WriteAllText(PbPath, JsonUtility.ToJson(pb, true));
+            }
+            catch (System.Exception e) { Debug.LogWarning("[BPChecklist] Could not save pb.json: " + e.Message); }
+        }
+
+        void RecordFinish()
+        {
+            progress.finished = true;
+            progress.pbBefore = pb != null ? pb.rta : 0;
+            if (pb == null || progress.rta < pb.rta)
+            {
+                pb = new PersonalBest
+                {
+                    rta = progress.rta,
+                    igt = igtDriven ? progress.elapsed : 0,
+                    date = System.DateTime.Now.ToString("yyyy-MM-dd HH:mm")
+                };
+                SavePb();
+            }
+        }
+
+        void ClearPb()
+        {
+            pb = null;
+            SavePb();
+            progress.pbBefore = 0;
+            UpdateTimerText();
+        }
+
+        // header, under the status: "PB 1:45:12", red "PB +0:12" once this run is already slower,
+        // and after the trophy "NEW PB" or "+0:42 vs PB"
+        void UpdatePbText()
+        {
+            if (pbText == null) return;
+            string text;
+            Color color = MutedColor;
+            double now = RtaSeconds;
+
+            if (progress.finished)
+            {
+                if (progress.pbBefore <= 0 || progress.rta < progress.pbBefore) { text = "NEW PB"; color = DoneColor; }
+                else { text = "+" + FormatTime((float)(progress.rta - progress.pbBefore), false) + " vs PB"; color = BadColor; }
+            }
+            else if (pb != null)
+            {
+                if (now > pb.rta) { text = "PB +" + FormatTime((float)(now - pb.rta), false); color = BadColor; }
+                else text = "PB " + FormatTime((float)pb.rta, false);
+            }
+            else text = "PB  --";
+
+            if (pbText.text != text) pbText.text = text;
+            pbText.color = color;
         }
 
         /// <summary>The official run time: real time since the step counter appeared on Day 1.</summary>

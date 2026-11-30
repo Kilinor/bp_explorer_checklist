@@ -13,6 +13,7 @@ Copy the new `Assets/` over your project, then run `sh cleanup_stale_files.sh` f
 The window is small (340 x 580 by default, resizable); everything scales with its width.
 
 - **Header:** the run time (RTA, the official time) in large type, a status dot, the in-game time (IGT) for reference, steps done with a percentage, a progress bar, and the last split: which step, how long it took (`+3:12`) and when it finished.
+- **Personal best:** under the status, `PB 1:45:12` (RTA at the Explorer Trophy, kept in `pb.json` across resets). It turns red with how far over (`PB +0:12`) once the current run is already slower, and after the trophy shows `NEW PB` or `+0:42 vs PB`. Settings > Danger zone can clear it.
 - **List:** every finished step shows its split time, including the boxes on grouped lines. The current step is highlighted and counts its own time live (`+2:42`). A section heading shows `done/total`, then its finishing time in green once complete. Click a heading to collapse it; "Before the run" collapses itself when the run starts.
 - **Controls:** one wide **Start / Pause / Resume** button (green / amber / green), then icon buttons for **Next** (tick the current step), **Reset** (tap twice: it turns red and asks), the **view** toggle and **Settings**.
 - **Stream view** (view toggle) hides finished steps behind an "N completed" line and uses a pure black background for keying in OBS. The controls sit in a strip at the bottom you can crop out.

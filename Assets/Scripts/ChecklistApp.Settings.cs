@@ -31,9 +31,9 @@ namespace BPChecklist
         GameObject settingsGo;
         Text settingsInfo, igtInfo;
         SwitchUi igtSwitch;
-        ButtonUi defaultResetBtn;
-        bool defaultResetArmed;
-        float defaultResetArmedUntil;
+        ButtonUi defaultResetBtn, clearPbBtn;
+        bool defaultResetArmed, clearPbArmed;
+        float defaultResetArmedUntil, clearPbArmedUntil;
         readonly List<WatcherUi> watcherUis = new List<WatcherUi>();
 
         void ToggleSettings()
@@ -50,6 +50,8 @@ namespace BPChecklist
             igtSwitch = null;
             defaultResetBtn = null;
             defaultResetArmed = false;
+            clearPbBtn = null;
+            clearPbArmed = false;
             watcherUis.Clear();
             if (startWatcher != null) startWatcher.PreviewActive = false;
             if (stopWatcher != null) stopWatcher.PreviewActive = false;
@@ -227,6 +229,8 @@ namespace BPChecklist
             var card = NewCard(body, "Danger zone");
             defaultResetBtn = NewButton(card, "Reset checklist to default", ButtonColor, OnResetDefaultClicked, 12);
             defaultResetBtn.label.color = BadColor;
+            clearPbBtn = NewButton(card, ClearPbLabel(), ButtonColor, OnClearPbClicked, 12);
+            clearPbBtn.label.color = BadColor;
             var exit = NewButton(card, "Exit app  (Ctrl+Q)", ButtonColor, QuitApp, 12);
             exit.label.color = BadColor;
         }
@@ -345,6 +349,14 @@ namespace BPChecklist
                 }
             }
 
+            if (clearPbArmed && clearPbBtn != null && Time.unscaledTime > clearPbArmedUntil)
+            {
+                clearPbArmed = false;
+                clearPbBtn.label.text = ClearPbLabel();
+                clearPbBtn.label.color = BadColor;
+                SetFill(clearPbBtn, ButtonColor);
+            }
+
             if (defaultResetArmed && defaultResetBtn != null && Time.unscaledTime > defaultResetArmedUntil)
             {
                 defaultResetArmed = false;
@@ -352,6 +364,30 @@ namespace BPChecklist
                 defaultResetBtn.label.color = BadColor;
                 SetFill(defaultResetBtn, ButtonColor);
             }
+        }
+
+        string ClearPbLabel()
+        {
+            return pb != null ? "Clear personal best (" + FormatTime((float)pb.rta, false) + ")" : "Clear personal best (none yet)";
+        }
+
+        void OnClearPbClicked()
+        {
+            if (pb == null) return;
+            if (!clearPbArmed)
+            {
+                clearPbArmed = true;
+                clearPbArmedUntil = Time.unscaledTime + 3f;
+                clearPbBtn.label.text = "Tap again to clear the PB";
+                clearPbBtn.label.color = TextColor;
+                SetFill(clearPbBtn, DangerColor);
+                return;
+            }
+            clearPbArmed = false;
+            ClearPb();
+            clearPbBtn.label.text = ClearPbLabel();
+            clearPbBtn.label.color = BadColor;
+            SetFill(clearPbBtn, ButtonColor);
         }
 
         void OnResetDefaultClicked()

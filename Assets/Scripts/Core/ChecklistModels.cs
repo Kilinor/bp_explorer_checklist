@@ -42,11 +42,22 @@ namespace BPChecklist
         public int count;   // counter items only
     }
 
+    /// <summary>Best finished run (RTA at the Explorer Trophy). Kept in pb.json, separate from the run, so resets keep it.</summary>
+    [Serializable]
+    public class PersonalBest
+    {
+        public double rta;
+        public double igt;
+        public string date;
+    }
+
     [Serializable]
     public class ProgressData
     {
         public float elapsed;   // run time shown on the main timer (IGT when the game's timer drives it)
         public double rta;      // real time (wall clock) since the run started; stops with the trophy
+        public bool finished;   // this run ended on the Explorer Trophy
+        public double pbBefore; // the personal best when it finished (0 = there was none), for the result in the header
         public List<ItemState> items = new List<ItemState>();
         public List<string> collapsed = new List<string>(); // titles of collapsed sections
     }
