@@ -18,6 +18,7 @@ Copy the new `Assets/` over your project, then run `sh cleanup_stale_files.sh` f
 ## Timing
 - **In-game timer (IGT), no LiveSplit.** The app reads the game's own timer (`StatsLogger._recordTimer`, the value the community autosplitter uses) straight from the running game. When it starts counting from 0 the checklist timer starts, then follows the game's time (days are accumulated). Windows (native) and Linux/Proton (needs ptrace access, see below).
 - **Fallback: screen watchers.** The step counter appearing (start) and the Explorer Trophy disappearing after the click (stop) can be watched on screen (Settings > Calibrate). The trophy watcher is how the timer stops. Windows + Linux/X11, game windowed or borderless.
+- **Real-time clock (RTA).** A second clock under the main timer counts wall time from the same start as IGT (back-dated by the detection lag) and stops with the trophy. Loading screens and the gaps between days count toward RTA, not IGT. The Pause button pauses both, and RTA is saved in `progress.json`.
 - You can always start/pause by hand with the Start button.
 
 ### Testing IGT

@@ -45,7 +45,8 @@ namespace BPChecklist
     [Serializable]
     public class ProgressData
     {
-        public float elapsed;
+        public float elapsed;   // run time shown on the main timer (IGT when the game's timer drives it)
+        public double rta;      // real time (wall clock) since the run started; stops with the trophy
         public List<ItemState> items = new List<ItemState>();
         public List<string> collapsed = new List<string>(); // titles of collapsed sections
     }

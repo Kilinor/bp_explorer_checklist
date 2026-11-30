@@ -86,7 +86,8 @@ namespace BPChecklist
         Font font;
         RectTransform content, viewport, barFill;
         ScrollRect scroll;
-        Text timerText, progressText, percentText, statusText, statusDot, startLabel, resetLabel;
+        Text timerText, rtaText, progressText, percentText, statusText, statusDot, startLabel, resetLabel;
+        System.Diagnostics.Stopwatch rtaClock;   // running segment of the real-time clock (null while stopped/paused)
 
         // run state
         bool running;
@@ -334,6 +335,7 @@ namespace BPChecklist
         void Save()
         {
             if (progress == null) return;
+            if (rtaClock != null) { progress.rta += rtaClock.Elapsed.TotalSeconds; rtaClock.Restart(); }
             try { File.WriteAllText(progressPath, JsonUtility.ToJson(progress, true)); }
             catch (System.Exception e) { Debug.LogWarning("[BPChecklist] Save failed: " + e.Message); }
         }
@@ -345,6 +347,8 @@ namespace BPChecklist
         {
             if (running || progress.elapsed > 0.01f) return;
             progress.elapsed = Mathf.Max(0f, alreadyElapsed);
+            progress.rta = progress.elapsed;          // real time since the game's timer started = the detection lag
+            rtaClock = System.Diagnostics.Stopwatch.StartNew();
             running = true;
             nextSave = Time.unscaledTime + 10f;
 
@@ -364,6 +368,8 @@ namespace BPChecklist
             running = false;
             if (igtDriven && igt != null && igt.Active) progress.elapsed = igt.TotalSeconds;
             progress.elapsed = Mathf.Max(0f, progress.elapsed - backdateSeconds);
+            RtaPause();
+            progress.rta = System.Math.Max(0.0, progress.rta - backdateSeconds);
             stopWatcher.Disarm();
 
             CheckItem("fin_stop");
@@ -386,7 +392,9 @@ namespace BPChecklist
         {
             if (!running && progress.elapsed <= 0.01f) { StartRun(0f); return; }
             running = !running;
+            if (running) RtaResume(); else RtaPause();
             nextSave = Time.unscaledTime + 10f;
+            UpdateTimerText();
             UpdateStartLabel();
             Save();
         }
@@ -411,6 +419,8 @@ namespace BPChecklist
             igt.ResetRun();                                 // forget the accumulated days; wait for the next IGT start
             running = false;
             progress.elapsed = 0f;
+            rtaClock = null;
+            progress.rta = 0;
             foreach (var kv in states) { kv.Value.done = false; kv.Value.time = 0f; kv.Value.count = 0; }
             foreach (var kv in rows) kv.Value.toggle.SetIsOnWithoutNotify(false);
 
@@ -618,6 +628,25 @@ namespace BPChecklist
             timerText.text = FormatTime(progress.elapsed, true);
             timerText.color = igtDriven && igt != null && igt.Active ? AccentColor
                 : running ? TextColor : MutedColor;
+
+            if (rtaText != null)
+            {
+                rtaText.text = "RTA " + FormatTime((float)RtaSeconds, true);
+                rtaText.color = running ? TextColor : MutedColor;
+            }
+        }
+
+        // ---- real-time clock: wall time, so frame hitches or IGT pauses (loading, between days) don't affect it
+
+        double RtaSeconds { get { return progress.rta + (rtaClock != null ? rtaClock.Elapsed.TotalSeconds : 0.0); } }
+
+        void RtaResume() { if (rtaClock == null) rtaClock = System.Diagnostics.Stopwatch.StartNew(); }
+
+        void RtaPause()
+        {
+            if (rtaClock == null) return;
+            progress.rta += rtaClock.Elapsed.TotalSeconds;
+            rtaClock = null;
         }
 
         // One short dot + label in the stream header; full IGT messages stay in Settings.

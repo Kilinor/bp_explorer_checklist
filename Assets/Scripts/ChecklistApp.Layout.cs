@@ -85,6 +85,9 @@ namespace BPChecklist
             percentText = NewText("Percent", header, "", 18, TextAnchor.MiddleRight, MutedColor);
             Place(percentText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-20, -112), new Vector2(120, 28));
 
+            rtaText = NewText("Rta", header, "RTA 0:00.00", 20, TextAnchor.MiddleCenter, MutedColor);
+            Place(rtaText.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -112), new Vector2(220, 28));
+
             autoText = NewText("AutoStatus", header, "", 18, TextAnchor.MiddleLeft, MutedColor);
             Place(autoText.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -146), new Vector2(-40, 24));
 
@@ -117,7 +120,10 @@ namespace BPChecklist
             Place(statusDot.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(12, -58), new Vector2(14, 18));
 
             statusText = NewText("Status", header, "", 11, TextAnchor.MiddleLeft, MutedColor);
-            Place(statusText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(28, -58), new Vector2(300, 18));
+            Place(statusText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(28, -58), new Vector2(220, 18));
+
+            rtaText = NewText("Rta", header, "RTA 0:00.00", 15, TextAnchor.MiddleRight, MutedColor);
+            Place(rtaText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-12, -56), new Vector2(170, 22));
 
             BuildBar(header, 8);
         }
@@ -417,6 +423,7 @@ namespace BPChecklist
             groups.Clear();
             autoText = null;
             percentText = null;
+            rtaText = null;
             statusText = null;
             statusDot = null;
             lastAutoStatus = null;
