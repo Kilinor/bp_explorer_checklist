@@ -16,9 +16,12 @@ Copy the new `Assets/` over your project, then run `sh cleanup_stale_files.sh` f
 - **Ctrl+Q** or Settings > Exit quits (Esc closes Settings).
 
 ## Timing
-- **In-game timer (IGT), no LiveSplit.** The app reads the game's own timer (`StatsLogger._recordTimer`, the value the community autosplitter uses) straight from the running game. When it starts counting from 0 the checklist timer starts, then follows the game's time (days are accumulated). Windows (native) and Linux/Proton (needs ptrace access, see below).
-- **Fallback: screen watchers.** The step counter appearing (start) and the Explorer Trophy disappearing after the click (stop) can be watched on screen (Settings > Calibrate). The trophy watcher is how the timer stops. Windows + Linux/X11, game windowed or borderless.
-- **Real-time clock (RTA).** A second clock under the main timer counts wall time from the same start as IGT (back-dated by the detection lag) and stops with the trophy. Loading screens and the gaps between days count toward RTA, not IGT. The Pause button pauses both, and RTA is saved in `progress.json`.
+Follows the speedrun.com rules for Blue Prince / Explorer%:
+- **Timed in real time (RTA).** The big timer and every split are RTA. The game's in-game time (IGT) is shown underneath for reference only.
+- **Start: the step counter appears on Day 1** of a New Game. Two detectors, whichever fires first: the in-game timer starting to count (read from the game's memory, no LiveSplit) and the step-counter screen watcher (Settings > Calibrate). The clock is back-dated by each detector's lag.
+- **End: the frame the Explorer Trophy disappears after being clicked.** Screen watcher, calibrated in Settings with the trophy on screen; accurate to about a frame or two at 60 fps. Check that hovering the mouse over the trophy doesn't trigger it early.
+- The submitted time should still come from your video; this app is a guide.
+- The app only reads the game's memory and the screen and never changes the game, the same as an auto-splitter (which the rules allow).
 - You can always start/pause by hand with the Start button.
 
 ### Testing IGT

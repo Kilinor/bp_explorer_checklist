@@ -86,7 +86,7 @@ namespace BPChecklist
         Font font;
         RectTransform content, viewport, barFill;
         ScrollRect scroll;
-        Text timerText, rtaText, progressText, percentText, statusText, statusDot, startLabel, resetLabel;
+        Text timerText, igtText, progressText, percentText, statusText, statusDot, startLabel, resetLabel;
         System.Diagnostics.Stopwatch rtaClock;   // running segment of the real-time clock (null while stopped/paused)
 
         // run state
@@ -107,7 +107,7 @@ namespace BPChecklist
         RegionWatcher startWatcher;   // steps icon appears (Day 1)  -> start
         RegionWatcher stopWatcher;    // Explorer Trophy disappears  -> stop
         IgtReader igt;                // the game's own timer, read from its memory
-        bool igtDriven;               // this run was started by IGT, so the displayed time is the game's timer
+        bool igtDriven;               // this run was started by IGT, so progress.elapsed follows the game's timer
 
         // ------------------------------------------------------------------ lifecycle
 
@@ -456,7 +456,7 @@ namespace BPChecklist
                 s.count = value ? Mathf.Min(rv.counterMax, s.count + 1) : Mathf.Max(0, rv.counterMax - 1);
                 bool complete = s.count >= rv.counterMax;
                 s.done = complete;
-                s.time = complete ? progress.elapsed : 0f;
+                s.time = complete ? RunTime : 0f;
                 rv.toggle.SetIsOnWithoutNotify(complete);
                 RefreshAll();
                 Save();
@@ -465,7 +465,7 @@ namespace BPChecklist
 
             if (value) autoSuppressed.Remove(id); else autoSuppressed.Add(id);
             s.done = value;
-            s.time = value ? progress.elapsed : 0f;
+            s.time = value ? RunTime : 0f;
             RefreshAll();
             Save();
         }
@@ -476,7 +476,7 @@ namespace BPChecklist
             RowView rv;
             if (!states.TryGetValue(id, out st) || st.done || !rows.TryGetValue(id, out rv)) return;
             st.done = true;
-            st.time = progress.elapsed;
+            st.time = RunTime;
             rv.toggle.SetIsOnWithoutNotify(true);
             RefreshAll();
         }
@@ -533,7 +533,7 @@ namespace BPChecklist
                 if (!BPTrigger.Evaluate(trig, snap)) continue;
 
                 st.done = true;
-                st.time = progress.elapsed; // the save is written at end of day, so this is when we noticed
+                st.time = RunTime; // the save is written at end of day, so this is when we noticed
                 rows[id].toggle.SetIsOnWithoutNotify(true);
                 changed = true;
             }
@@ -623,18 +623,23 @@ namespace BPChecklist
             if (compact && content != null) content.anchoredPosition = Vector2.zero;
         }
 
+        // speedrun.com times Blue Prince in real time (RTA), so the big timer and the splits are RTA.
+        // The in-game time (IGT) is shown underneath for reference.
         void UpdateTimerText()
         {
-            timerText.text = FormatTime(progress.elapsed, true);
-            timerText.color = igtDriven && igt != null && igt.Active ? AccentColor
-                : running ? TextColor : MutedColor;
+            timerText.text = FormatTime(RunTime, true);
+            timerText.color = running ? TextColor : MutedColor;
 
-            if (rtaText != null)
+            if (igtText != null)
             {
-                rtaText.text = "RTA " + FormatTime((float)RtaSeconds, true);
-                rtaText.color = running ? TextColor : MutedColor;
+                bool showIgt = igtDriven || (igt != null && igt.Enabled && igt.Active);
+                igtText.text = showIgt ? "IGT " + FormatTime(progress.elapsed, true) : "";
+                igtText.color = igtDriven && igt != null && igt.Active ? AccentColor : MutedColor;
             }
         }
+
+        /// <summary>The official run time: real time since the step counter appeared on Day 1.</summary>
+        float RunTime { get { return (float)RtaSeconds; } }
 
         // ---- real-time clock: wall time, so frame hitches or IGT pauses (loading, between days) don't affect it
 
