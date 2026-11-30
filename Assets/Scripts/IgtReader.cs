@@ -48,6 +48,7 @@ namespace BPChecklist
         string status = "IGT: starting...";
         bool armed = true, sawZero, startedPending, rescanRequested;
         float prevTimer = float.NaN;   // previous sample (NaN while the timer can't be read)
+        string lastAttachError;        // logged once per distinct reason, not every retry
         float lastGood = float.NaN;    // last value read, kept across gaps so a day rollover during a load still counts
 
         const float StartWindow = 2f;    // a fresh day's timer reads below this when we first see it counting
@@ -152,11 +153,13 @@ namespace BPChecklist
                             mem = ProcessMemoryFactory.Open(settings.processName, out err);
                             if (mem == null)
                             {
+                                if (err != lastAttachError) { Log("attach: " + err); lastAttachError = err; }
                                 SetStatus("IGT: waiting for the game (" + err + ")");
                                 Sleep(2000, cancelled);
                                 continue;
                             }
                             Log("attached to pid " + mem.Pid);
+                            lastAttachError = null;
                             nextScan = DateTime.MinValue;
                         }
 

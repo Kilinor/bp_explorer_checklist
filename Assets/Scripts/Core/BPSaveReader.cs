@@ -83,7 +83,45 @@ namespace BPChecklist
             };
             foreach (var c in candidates)
                 if (Directory.Exists(c)) return c;
+
+            // Linux with the Windows game under Proton: the save is inside the game's prefix
+            foreach (var c in ProtonSaveCandidates(home))
+                if (Directory.Exists(c)) return c;
             return null;
+        }
+
+        public const string SteamAppId = "1569580";   // Blue Prince
+
+        static IEnumerable<string> ProtonSaveCandidates(string home)
+        {
+            string[] steamRoots =
+            {
+                Path.Combine(home, ".steam", "steam"),
+                Path.Combine(home, ".steam", "root"),
+                Path.Combine(home, ".local", "share", "Steam"),
+                Path.Combine(home, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam"),   // Flatpak
+                Path.Combine(home, "snap", "steam", "common", ".local", "share", "Steam"),                  // Snap
+            };
+
+            var libraries = new List<string>();
+            foreach (var root in steamRoots)
+            {
+                if (!Directory.Exists(root)) continue;
+                libraries.Add(root);
+                // other library folders: lines like  "path"   "/mnt/games/SteamLibrary"
+                string vdf = Path.Combine(Path.Combine(root, "steamapps"), "libraryfolders.vdf");
+                try
+                {
+                    if (File.Exists(vdf))
+                        foreach (Match m in Regex.Matches(File.ReadAllText(vdf), "\"path\"\\s*\"([^\"]+)\""))
+                            libraries.Add(m.Groups[1].Value.Replace("\\\\", "\\"));
+                }
+                catch (Exception) { }
+            }
+
+            foreach (var lib in libraries)
+                yield return Path.Combine(lib, "steamapps", "compatdata", SteamAppId, "pfx", "drive_c", "users", "steamuser",
+                                          "AppData", "LocalLow", "Dogubomb", "BLUE PRINCE", "storage");
         }
 
         public static byte[] ReadAllShared(string path)

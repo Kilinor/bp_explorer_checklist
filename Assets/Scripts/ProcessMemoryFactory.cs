@@ -121,23 +121,31 @@ namespace BPChecklist
             public static IProcessMemory Open(string processName, out string error)
             {
                 error = null;
-                int pid = FindPid(processName);
-                if (pid <= 0) { error = "not running"; return null; }
+                string seen;
+                int pid = FindPid(processName, out seen);
+                if (pid <= 0) { error = "not running" + seen; return null; }
 
                 int fd = open("/proc/" + pid + "/mem", 0 /* O_RDONLY */);
                 if (fd < 0)
                 {
-                    error = "cannot read /proc/" + pid + "/mem (errno " + Marshal.GetLastWin32Error()
-                          + "): allow it with 'sudo sysctl kernel.yama.ptrace_scope=0' or run both as the same user";
+                    int errno = Marshal.GetLastWin32Error();
+                    error = "cannot read the game's memory (/proc/" + pid + "/mem, errno " + errno + ")"
+                          + (errno == 13 || errno == 1
+                              ? ": allow it with 'sudo sysctl kernel.yama.ptrace_scope=0', or run this app as a Windows build in the game's Proton prefix"
+                              : "");
                     return null;
                 }
                 return new LinuxProcessMemory(fd, pid);
             }
 
-            // The Windows game runs under Proton/Wine; its process name (comm) starts with the exe name.
-            static int FindPid(string name)
+            // The Windows game runs under Proton/Wine; its process name (comm, max 15 chars) is "BLUE PRINCE.exe".
+            // Several processes can match (wrappers, helpers), so the one using the most memory is the game.
+            static int FindPid(string name, out string seen)
             {
                 string want = name.ToLowerInvariant();
+                int best = -1;
+                long bestRss = -1;
+                var found = new List<string>();
                 try
                 {
                     foreach (string dir in Directory.GetDirectories("/proc"))
@@ -145,13 +153,31 @@ namespace BPChecklist
                         int pid;
                         if (!int.TryParse(Path.GetFileName(dir), out pid)) continue;
                         string comm;
-                        try { comm = File.ReadAllText(dir + "/comm").Trim().ToLowerInvariant(); }
+                        try { comm = File.ReadAllText(dir + "/comm").Trim(); }
                         catch (Exception) { continue; }
-                        if (comm.StartsWith(want) || want.StartsWith(comm) && comm.Length >= 10) return pid;
+                        string lc = comm.ToLowerInvariant();
+                        if (!(lc.StartsWith(want) || want.StartsWith(lc) && lc.Length >= 10)) continue;
+
+                        long rss = ReadRssPages(pid);
+                        found.Add(pid + " \"" + comm + "\" " + (rss * 4 / 1024) + " MB");
+                        if (rss > bestRss) { bestRss = rss; best = pid; }
                     }
                 }
                 catch (Exception) { }
-                return -1;
+                seen = found.Count == 0 ? " (no process named \"" + name + "*\")" : " (candidates: " + string.Join(", ", found.ToArray()) + ")";
+                return best;
+            }
+
+            // resident pages from /proc/PID/statm (second field); 0 if unreadable
+            static long ReadRssPages(int pid)
+            {
+                try
+                {
+                    string[] f = File.ReadAllText("/proc/" + pid + "/statm").Split(' ');
+                    long v;
+                    return f.Length > 1 && long.TryParse(f[1], out v) ? v : 0;
+                }
+                catch (Exception) { return 0; }
             }
 
             public bool IsAlive { get { return Directory.Exists("/proc/" + Pid); } }
