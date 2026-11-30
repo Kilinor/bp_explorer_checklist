@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -53,6 +54,8 @@ namespace BPChecklist
         string lastAttachError;        // logged once per distinct reason, not every retry
         long lastSource;               // address of the object the timer was last read from
         DateTime nextTrace;            // periodic timer trace in the log while armed
+        string lastRescanKey;          // rescans are only written to the log when their result changes
+        DateTime nextRescanReport;
         float lastGood = float.NaN;    // last value read, kept across gaps so a day rollover during a load still counts
 
         const float StartWindow = 2f;    // a timer below this counts as freshly started
@@ -182,7 +185,7 @@ namespace BPChecklist
                             disc = IgtDiscovery.Discover(mem, opt, Log, cancelled);
                             if (cancelled()) break;
 
-                            if (!disc.ClassFound || disc.VTables.Count == 0)
+                            if (!disc.ClassFound || disc.ClassStructs.Count == 0)
                             {
                                 Log("class not found yet; retrying in " + (settings.rescanSeconds * 2) + " s");
                                 SetStatus("IGT: " + settings.className + " not found yet (is the game past the title screen?)");
@@ -196,9 +199,19 @@ namespace BPChecklist
                         }
                         else if (noChain && idle && DateTime.UtcNow >= nextScan)
                         {
-                            // no static chain: new StatsLogger objects can appear, so look again while nothing is ticking
-                            Log("--- instance rescan ---");
-                            IgtDiscovery.FindInstances(mem, opt, disc, Log, cancelled);
+                            // no active StatsLogger yet: its vtable and objects appear when a run starts, so look for
+                            // new vtables, then for objects and the static link (only logged when the result changes)
+                            var lines = new List<string>();
+                            IgtDiscovery.RefreshVTables(mem, disc, lines.Add, cancelled);
+                            IgtDiscovery.FindInstances(mem, opt, disc, lines.Add, cancelled);
+                            string key = disc.VTables.Count + "/" + disc.Instances.Count + "/" + disc.ChainPointer;
+                            if (key != lastRescanKey || DateTime.UtcNow >= nextRescanReport)
+                            {
+                                Log("--- rescan (vtables " + disc.VTables.Count + ", objects " + disc.Instances.Count + ") ---");
+                                foreach (var line in lines) Log(line);
+                                lastRescanKey = key;
+                                nextRescanReport = DateTime.UtcNow.AddSeconds(60);
+                            }
                             if (disc.ChainPointer == 0) ResetCandidates(disc, out last, out changedAt, out pick);
                             else LogActive(mem, disc, opt);
                             nextScan = DateTime.UtcNow.AddSeconds(Mathf.Max(1, settings.waitRescanSeconds));

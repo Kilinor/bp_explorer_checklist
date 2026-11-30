@@ -121,6 +121,36 @@ namespace BPChecklist.Tests
         }
 
         [Test]
+        public void VTable_Created_When_The_Run_Starts_Is_Found_By_Refresh()
+        {
+            // main menu: the class metadata exists, but Mono has not created StatsLogger's vtable yet
+            var m = new FakeMemory(Base, 0x2000);
+            m.PutAscii(NameStr, "StatsLogger\0");
+            m.PutLong(Klass + 0x48, NameStr);
+            m.PutLong(Klass, Klass);
+
+            var res = IgtDiscovery.Discover(m, new IgtOptions(), null, null);
+            Assert.IsTrue(res.ClassFound);
+            Assert.AreEqual(0, res.VTables.Count);
+            Assert.IsTrue(res.ClassStructs.Contains(Klass));
+
+            // the run starts: vtable, object and static link appear
+            m.PutLong(VTable, Klass);
+            m.PutLong(VTable + 0x10, 0x7FF000000000L);
+            m.PutLong(VTable + 0x60, Statics);
+            m.PutLong(Statics, Instance);
+            m.PutLong(Instance, VTable);
+            m.PutFloat(Instance + 0xB0, 3.5f);
+
+            Assert.AreEqual(1, IgtDiscovery.RefreshVTables(m, res, null, null));
+            IgtDiscovery.FindInstances(m, new IgtOptions(), res, null, null);
+            Assert.AreEqual(Statics, res.ChainPointer);
+            CollectionAssert.Contains(res.Instances, Instance);
+
+            Assert.AreEqual(0, IgtDiscovery.RefreshVTables(m, res, null, null));   // nothing new the second time
+        }
+
+        [Test]
         public void Missing_Class_Is_Reported()
         {
             var res = IgtDiscovery.Discover(new FakeMemory(Base, 0x2000), new IgtOptions(), null, null);

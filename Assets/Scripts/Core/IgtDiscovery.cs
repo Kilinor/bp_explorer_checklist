@@ -39,6 +39,7 @@ namespace BPChecklist
         public List<long> Instances = new List<long>();             // objects whose header points at one of those vtables
         public long ChainPointer;                                   // static-data block whose first field is the active instance (0 = not found)
         public long ChainSlot;                                      // address (inside a vtable) that holds ChainPointer
+        public HashSet<long> ClassStructs = new HashSet<long>();    // MonoClass candidates (stable for the process's lifetime)
     }
 
     /// <summary>
@@ -180,23 +181,56 @@ namespace BPChecklist
                 foreach (int o in opt.NameOffsets)
                     classOf[n - o] = n;
             if (classOf.Count == 0) return res;
+            res.ClassStructs = new HashSet<long>(classOf.Keys);
 
             // 3) MonoVTable.klass (its first field) points at the class struct
             sw.Reset(); sw.Start();
-            var classHits = FindWords(mem, new HashSet<long>(classOf.Keys), true, cancelled);
-            foreach (long h in classHits)
-            {
-                long k = ReadLong(mem, h);
-                if (!classOf.ContainsKey(k)) continue;
-                if (h >= k - 8 && h < k + 0x20) continue;          // the class struct's own element_class / cast_class
-                if (ReadLong(mem, h + 0x10) < 0x10000) continue;   // MonoVTable.domain must look like a pointer
-                res.VTables.Add(h);
-                if (res.VTables.Count >= 64) break;
-            }
-            log("scan 3: " + classHits.Count + " pointer(s) to class candidates, " + res.VTables.Count + " look like vtables  (" + sw.ElapsedMilliseconds + " ms)");
+            int hits;
+            res.VTables.AddRange(FindVTables(mem, res.ClassStructs, cancelled, out hits));
+            log("scan 3: " + hits + " pointer(s) to class candidates, " + res.VTables.Count + " look like vtables  (" + sw.ElapsedMilliseconds + " ms)");
             if (res.VTables.Count == 0) return res;
 
             return FindInstances(mem, opt, res, log, cancelled);
+        }
+
+        /// <summary>
+        /// Mono creates a class's runtime vtable only when the game first uses the class - for StatsLogger, when a run
+        /// starts, which can be long after the first scan (e.g. the game was sitting in the main menu). Repeats scan 3
+        /// against the class structs found earlier and adds any new vtables. Returns how many were added.
+        /// </summary>
+        public static int RefreshVTables(IProcessMemory mem, IgtDiscoveryResult res, Action<string> log, Func<bool> cancelled)
+        {
+            if (log == null) log = s => { };
+            if (res.ClassStructs.Count == 0) return 0;
+            var sw = Stopwatch.StartNew();
+            int hits, added = 0;
+            foreach (long v in FindVTables(mem, res.ClassStructs, cancelled, out hits))
+            {
+                if (res.VTables.Contains(v) || res.VTables.Count >= 64) continue;
+                res.VTables.Add(v);
+                added++;
+                log("new vtable 0x" + v.ToString("X"));
+            }
+            log("scan 3 again: " + hits + " pointer(s) to class candidates, " + added + " new vtable(s), " + res.VTables.Count
+                + " in total  (" + sw.ElapsedMilliseconds + " ms)");
+            return added;
+        }
+
+        static List<long> FindVTables(IProcessMemory mem, HashSet<long> classStructs, Func<bool> cancelled, out int pointerHits)
+        {
+            var vts = new List<long>();
+            var classHits = FindWords(mem, classStructs, true, cancelled);
+            pointerHits = classHits.Count;
+            foreach (long h in classHits)
+            {
+                long k = ReadLong(mem, h);
+                if (!classStructs.Contains(k)) continue;
+                if (h >= k - 8 && h < k + 0x20) continue;          // the class struct's own element_class / cast_class
+                if (ReadLong(mem, h + 0x10) < 0x10000) continue;   // MonoVTable.domain must look like a pointer
+                vts.Add(h);
+                if (vts.Count >= 64) break;
+            }
+            return vts;
         }
 
         /// <summary>Re-scan for objects (and the static chain) using vtables found earlier.</summary>
