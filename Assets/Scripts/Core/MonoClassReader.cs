@@ -21,7 +21,15 @@ namespace BPChecklist
         public int Token;                 // metadata TypeDef token (0x02xxxxxx)
         public int VTableSize;
         public string Namespace = "";
-        public string Rejected;           // why this is not a MonoClass (null = accepted)
+        public string Rejected;           // why this is not a class record (null = accepted)
+        public bool Il2Cpp;               // IL2CPP Il2CppClass rather than Mono MonoClass
+        public long PreferredStatic;      // static-data block that held the active instance last time
+
+        /// <summary>What the first field of an instance holds: Mono -> the vtable, IL2CPP -> the class itself.</summary>
+        public long HeaderValue { get { return Il2Cpp ? Klass : VTable; } }
+
+        /// <summary>Enough is known to look for the active instance.</summary>
+        public bool Ready { get { return Il2Cpp ? Fields.Count > 0 && StaticCandidates.Count > 0 : VTable != 0 && StaticCandidates.Count > 0; } }
 
         public long FieldsArray;          // MonoClassField[], 0 until Mono sets the fields up
         public List<MonoField> Fields = new List<MonoField>();
@@ -32,6 +40,20 @@ namespace BPChecklist
         public MonoField Field(string name)
         {
             foreach (var f in Fields) if (f.Name == name) return f;
+            return null;
+        }
+
+        /// <summary>
+        /// The static storage for a property or field: "Active", or the compiler's backing field of an auto-property
+        /// ("&lt;Active&gt;k__BackingField"), or any static field whose name contains it.
+        /// </summary>
+        public MonoField StaticStorage(string name)
+        {
+            var f = Field(name);
+            if (f != null && f.IsStatic && !f.IsLiteral) return f;
+            f = Field("<" + name + ">k__BackingField");
+            if (f != null && f.IsStatic && !f.IsLiteral) return f;
+            foreach (var g in Fields) if (g.IsStatic && !g.IsLiteral && g.Name.Contains(name)) return g;
             return null;
         }
     }
@@ -50,6 +72,12 @@ namespace BPChecklist
     ///
     /// Where the fields / runtime-info pointers sit inside MonoClass varies between Mono versions, so they are found by
     /// what they point at, not by offset.
+    ///
+    /// IL2CPP builds are handled too (Unity's other scripting backend):
+    ///   Il2CppClass          { const Il2CppImage *image; void *gc_desc; const char *name; const char *namespaze; ... }
+    ///                        and it points to itself several times (element_class, castClass, klass)
+    ///   FieldInfo            { const char *name; const Il2CppType *type; Il2CppClass *parent; int32_t offset; ... } (0x20)
+    ///   Il2CppObject         starts with the Il2CppClass pointer; static fields live in a block that the class points to
     /// </summary>
     public static class MonoClassReader
     {
@@ -65,8 +93,37 @@ namespace BPChecklist
             return list;
         }
 
-        /// <summary>Is the pointer at n the name field of a MonoClass?</summary>
+        /// <summary>Is the pointer at n the name field of a class record (Mono MonoClass or IL2CPP Il2CppClass)?</summary>
         public static MonoClassCandidate Inspect(IProcessMemory mem, long n)
+        {
+            var c = InspectMono(mem, n);
+            if (c.Rejected == null) return c;
+
+            var i = InspectIl2Cpp(mem, n);
+            if (i.Rejected == null) return i;
+
+            c.Rejected = "Mono: " + c.Rejected + "; IL2CPP: " + i.Rejected;
+            return c;
+        }
+
+        static MonoClassCandidate InspectIl2Cpp(IProcessMemory mem, long n)
+        {
+            var c = new MonoClassCandidate { NamePtrAt = n, Il2Cpp = true, Klass = n - 0x10 };
+            long image = IgtDiscovery.ReadLong(mem, c.Klass);
+            long ns = IgtDiscovery.ReadLong(mem, n + 8);
+            if (!LooksLikePointer(image)) { c.Rejected = "no image pointer at the start"; return c; }
+            if (!LooksLikeAddress(ns)) { c.Rejected = "no namespace pointer after the name"; return c; }
+
+            int selfs = 0;
+            for (int off = 0x18; off < 0x100; off += 8)
+                if (IgtDiscovery.ReadLong(mem, c.Klass + off) == c.Klass) selfs++;
+            if (selfs < 2) { c.Rejected = selfs + " self-pointer(s), expected element_class/castClass/klass"; return c; }
+
+            c.Namespace = ReadAscii(mem, ns, 128) ?? "?";
+            return c;
+        }
+
+        static MonoClassCandidate InspectMono(IProcessMemory mem, long n)
         {
             var c = new MonoClassCandidate { NamePtrAt = n };
             long image = IgtDiscovery.ReadLong(mem, n - 8);
@@ -100,6 +157,22 @@ namespace BPChecklist
             got -= got % 8;
 
             if (c.Fields.Count == 0) FindFields(mem, c, block, got);
+
+            if (c.Il2Cpp)
+            {
+                // static_fields is one of the class's pointers; which one is confirmed when it holds the active instance
+                c.StaticCandidates.Clear();
+                for (int i = 0; i < got; i += 8)
+                {
+                    long p = BitConverter.ToInt64(block, i);
+                    if (!LooksLikePointer(p) || p == c.Klass || p == c.FieldsArray) continue;
+                    if (!c.StaticCandidates.Contains(p)) c.StaticCandidates.Add(p);
+                    if (c.StaticCandidates.Count >= 96) break;
+                }
+                if (c.PreferredStatic != 0 && !c.StaticCandidates.Contains(c.PreferredStatic)) c.PreferredStatic = 0;
+                return;
+            }
+
             if (c.VTable == 0) FindVTable(mem, c, block, got);
             if (c.VTable != 0 && c.StaticCandidates.Count == 0)
             {
@@ -111,9 +184,11 @@ namespace BPChecklist
             }
         }
 
-        // MonoClass.fields: a pointer to an array of 0x20-byte entries whose parent is this class
+        // the field array: 0x20-byte entries whose parent (+0x10) is this class.
+        // Mono MonoClassField { type, name, parent, offset }; IL2CPP FieldInfo { name, type, parent, offset }
         static void FindFields(IProcessMemory mem, MonoClassCandidate c, byte[] block, int got)
         {
+            int nameAt = c.Il2Cpp ? 0 : 8, typeAt = c.Il2Cpp ? 8 : 0;
             long bestArr = 0;
             int bestCount = 0;
             for (int i = 0; i < got; i += 8)
@@ -123,7 +198,7 @@ namespace BPChecklist
                 int count = 0;
                 while (count < 1024
                        && IgtDiscovery.ReadLong(mem, p + count * 0x20L + 0x10) == c.Klass
-                       && LooksLikeAddress(IgtDiscovery.ReadLong(mem, p + count * 0x20L + 8)))   // name: any byte address
+                       && LooksLikeAddress(IgtDiscovery.ReadLong(mem, p + count * 0x20L + nameAt)))   // name: any byte address
                     count++;
                 if (count > bestCount) { bestCount = count; bestArr = p; }
             }
@@ -133,11 +208,11 @@ namespace BPChecklist
             for (int k = 0; k < bestCount; k++)
             {
                 long f = bestArr + k * 0x20L;
-                long type = IgtDiscovery.ReadLong(mem, f);
-                int attrs = LooksLikePointer(type) ? ReadInt(mem, type + 8) & 0xFFFF : 0;
+                long type = IgtDiscovery.ReadLong(mem, f + typeAt);
+                int attrs = LooksLikePointer(type) ? ReadInt(mem, type + 8) & 0xFFFF : 0;   // MonoType / Il2CppType attrs
                 c.Fields.Add(new MonoField
                 {
-                    Name = ReadAscii(mem, IgtDiscovery.ReadLong(mem, f + 8), 96) ?? "?",
+                    Name = ReadAscii(mem, IgtDiscovery.ReadLong(mem, f + nameAt), 96) ?? "?",
                     Offset = ReadInt(mem, f + 0x18),
                     IsStatic = (attrs & 0x10) != 0,
                     IsLiteral = (attrs & 0x40) != 0
@@ -174,13 +249,22 @@ namespace BPChecklist
         public static long ActiveInstance(IProcessMemory mem, MonoClassCandidate c, int activeOffset, out long staticUsed)
         {
             staticUsed = 0;
-            if (c.VTable == 0) return 0;
+            long header = c.HeaderValue;
+            if (header == 0) return 0;
+
+            if (c.PreferredStatic != 0)
+            {
+                long a = IgtDiscovery.ReadLong(mem, c.PreferredStatic + activeOffset);
+                if (a != 0 && LooksLikePointer(a) && IgtDiscovery.ReadLong(mem, a) == header) { staticUsed = c.PreferredStatic; return a; }
+            }
             foreach (long s in c.StaticCandidates)
             {
+                if (s == c.PreferredStatic) continue;
                 long a = IgtDiscovery.ReadLong(mem, s + activeOffset);
-                if (a != 0 && LooksLikePointer(a) && IgtDiscovery.ReadLong(mem, a) == c.VTable)
+                if (a != 0 && LooksLikePointer(a) && IgtDiscovery.ReadLong(mem, a) == header)
                 {
                     staticUsed = s;
+                    c.PreferredStatic = s;
                     return a;
                 }
             }

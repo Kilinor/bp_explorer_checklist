@@ -134,7 +134,7 @@ namespace BPChecklist
             int activeOffset = 0, timerOffset = settings.timerOffset;
             bool offsetsKnown = false;
             long staticUsed = 0;
-            DateTime nextScan = DateTime.MinValue;
+            DateTime nextScan = DateTime.MinValue, nextResolve = DateTime.MinValue;
             string lastClassKey = null, lastResolveState = null;
 
             try
@@ -216,8 +216,10 @@ namespace BPChecklist
                                 Log("scan 2: " + classes.Count + " pointer(s) to the name  (" + sw.ElapsedMilliseconds + " ms)");
                                 foreach (var c in classes)
                                     Log("  at 0x" + c.NamePtrAt.ToString("X") + ": " + (c.Rejected == null
-                                        ? "MonoClass 0x" + c.Klass.ToString("X") + " (name at +0x" + (c.NamePtrAt - c.Klass).ToString("X")
-                                          + "), token 0x" + c.Token.ToString("X8") + ", namespace \"" + c.Namespace + "\", vtable_size " + c.VTableSize
+                                        ? (c.Il2Cpp
+                                            ? "Il2CppClass 0x" + c.Klass.ToString("X") + ", namespace \"" + c.Namespace + "\""
+                                            : "MonoClass 0x" + c.Klass.ToString("X") + " (name at +0x" + (c.NamePtrAt - c.Klass).ToString("X")
+                                              + "), token 0x" + c.Token.ToString("X8") + ", namespace \"" + c.Namespace + "\", vtable_size " + c.VTableSize)
                                         : "not a class: " + c.Rejected));
                             }
                             // with a MonoClass in hand, waiting is a cheap re-read (step 3); the full search only repeats
@@ -229,20 +231,25 @@ namespace BPChecklist
                         // ---- 3) fields, vtable and static data appear when the game first uses the class (a run starts)
                         if (cls == null)
                         {
+                            MonoClassCandidate fallback = null;
                             foreach (var c in classes)
                             {
                                 if (c.Rejected != null) continue;
                                 MonoClassReader.Resolve(mem, c);
-                                if (c.VTable != 0 && c.StaticCandidates.Count > 0) { cls = c; break; }
+                                if (!c.Ready) continue;
+                                if (c.Field("_recordTimer") != null) { cls = c; break; }    // the real StatsLogger
+                                if (fallback == null && c.Fields.Count == 0) fallback = c;  // fields not set up: maybe
                             }
+                            if (cls == null) cls = fallback;
 
                             var st = new StringBuilder();
                             foreach (var c in classes)
                             {
                                 if (c.Rejected != null) continue;
-                                st.Append("class 0x").Append(c.Klass.ToString("X")).Append(": fields ").Append(c.Fields.Count)
-                                  .Append(", vtable ").Append(c.VTable == 0 ? "not yet" : "0x" + c.VTable.ToString("X"))
-                                  .Append(", static data candidates ").Append(c.StaticCandidates.Count).Append("; ");
+                                st.Append(c.Il2Cpp ? "Il2CppClass 0x" : "MonoClass 0x").Append(c.Klass.ToString("X"))
+                                  .Append(": fields ").Append(c.Fields.Count);
+                                if (!c.Il2Cpp) st.Append(", vtable ").Append(c.VTable == 0 ? "not yet" : "0x" + c.VTable.ToString("X"));
+                                st.Append(", static data candidates ").Append(c.StaticCandidates.Count).Append("; ");
                             }
                             string state = st.Length == 0 ? "no MonoClass among the pointers to the name yet" : st.ToString();
                             if (state != lastResolveState) { Log(state); lastResolveState = state; }
@@ -264,11 +271,12 @@ namespace BPChecklist
                             foreach (var f in cls.Fields)
                                 fieldList.Append(f.IsStatic ? "static " : "").Append(f.IsLiteral ? "const " : "")
                                          .Append(f.Name).Append(" +0x").Append(f.Offset.ToString("X")).Append("; ");
-                            Log("using MonoClass 0x" + cls.Klass.ToString("X") + ", vtable 0x" + cls.VTable.ToString("X")
+                            Log("using " + (cls.Il2Cpp ? "IL2CPP Il2CppClass 0x" + cls.Klass.ToString("X")
+                                                       : "Mono MonoClass 0x" + cls.Klass.ToString("X") + ", vtable 0x" + cls.VTable.ToString("X"))
                                 + ", fields: " + (fieldList.Length > 0 ? fieldList.ToString() : "(none set up yet)"));
 
-                            MonoField activeF = cls.Field("Active");
-                            if (activeF == null || !activeF.IsStatic)
+                            MonoField activeF = cls.StaticStorage("Active");
+                            if (activeF == null)
                                 foreach (var f in cls.Fields) if (f.IsStatic && !f.IsLiteral) { activeF = f; break; }
                             MonoField timerF = cls.Field("_recordTimer");
 
@@ -298,7 +306,16 @@ namespace BPChecklist
                             ? "IGT: reading  " + cur.ToString("0.00") + " s"
                             : "IGT: found " + settings.className + ", waiting for a run to start");
 
-                        Sleep(Mathf.Max(5, settings.pollMs), cancelled);
+                        if (activeObj == 0)
+                        {
+                            if (cls.Il2Cpp && DateTime.UtcNow >= nextResolve)
+                            {
+                                MonoClassReader.Resolve(mem, cls);
+                                nextResolve = DateTime.UtcNow.AddSeconds(1);
+                            }
+                            Sleep(250, cancelled);
+                        }
+                        else Sleep(Mathf.Max(5, settings.pollMs), cancelled);
                     }
                     catch (Exception e)
                     {

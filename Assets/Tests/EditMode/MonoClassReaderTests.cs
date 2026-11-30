@@ -155,6 +155,93 @@ namespace BPChecklist.Tests
             Assert.AreEqual(0, MonoClassReader.ActiveInstance(m, cls, 0, out used));
         }
 
+        // ---- IL2CPP: Il2CppClass { image, gc_desc, name, namespaze, ... }, FieldInfo { name, type, parent, offset }
+
+        const long BackingStr = Base + 0x181;   // "<Active>k__BackingField"
+        const long K2 = Base + 0x2400;          // Il2CppClass
+        const long Fields2 = Base + 0x2800;     // FieldInfo[3]
+        const long Static2 = Base + 0x2C00;     // static_fields
+        const long Inst2 = Base + 0x2E00;       // the object: first field is the Il2CppClass pointer
+
+        static FakeMemory Il2CppMenu()
+        {
+            var m = new FakeMemory(Base, 0x4000);
+            m.PutAscii(NameStr, "StatsLogger\0");
+            m.PutAscii(NsStr, "\0");
+            m.PutAscii(BackingStr, "<Active>k__BackingField\0");
+            m.PutAscii(RoomStr, "_lastRoomID\0");
+            m.PutAscii(TimerStr, "_recordTimer\0");
+
+            m.PutLong(K2, Image);                       // image
+            m.PutLong(K2 + 0x10, NameStr);              // name
+            m.PutLong(K2 + 0x18, NsStr);                // namespaze
+            m.PutLong(K2 + 0x40, K2);                   // element_class
+            m.PutLong(K2 + 0x48, K2);                   // castClass
+            m.PutLong(K2 + 0x78, K2);                   // klass
+            return m;
+        }
+
+        static void Il2CppStartRun(FakeMemory m, float timer)
+        {
+            PutIl2CppField(m, 0, BackingStr, TStatic, 0);
+            PutIl2CppField(m, 1, RoomStr, TInst, 0x70);
+            PutIl2CppField(m, 2, TimerStr, TInst, 0xB0);
+            m.PutInt(TStatic + 8, 0x0011);              // static | private
+            m.PutInt(TInst + 8, 0x0001);
+            m.PutLong(K2 + 0x80, Fields2);              // fields
+            m.PutLong(K2 + 0xB8, Static2);              // static_fields
+
+            m.PutLong(Static2, Inst2);                  // <Active>k__BackingField
+            m.PutLong(Inst2, K2);                       // Il2CppObject.klass
+            m.PutFloat(Inst2 + 0xB0, timer);
+        }
+
+        static void PutIl2CppField(FakeMemory m, int i, long name, long type, int offset)
+        {
+            long f = Fields2 + i * 0x20;
+            m.PutLong(f, name);
+            m.PutLong(f + 8, type);
+            m.PutLong(f + 0x10, K2);
+            m.PutInt(f + 0x18, offset);
+        }
+
+        [Test]
+        public void Il2Cpp_Class_Is_Recognised()
+        {
+            var cls = MonoClassReader.Inspect(Il2CppMenu(), K2 + 0x10);
+            Assert.IsNull(cls.Rejected);
+            Assert.IsTrue(cls.Il2Cpp);
+            Assert.AreEqual(K2, cls.Klass);
+            Assert.AreEqual("", cls.Namespace);
+        }
+
+        [Test]
+        public void Il2Cpp_Run_Start_Finds_Backing_Field_And_Active_Instance()
+        {
+            var m = Il2CppMenu();
+            var cls = MonoClassReader.Inspect(m, K2 + 0x10);
+            MonoClassReader.Resolve(m, cls);
+            Assert.IsFalse(cls.Ready);                  // menu: no fields yet
+
+            Il2CppStartRun(m, 4.75f);
+            MonoClassReader.Resolve(m, cls);
+            Assert.IsTrue(cls.Ready);
+
+            var active = cls.StaticStorage("Active");
+            Assert.IsNotNull(active);
+            Assert.AreEqual("<Active>k__BackingField", active.Name);
+            Assert.AreEqual(0xB0, cls.Field("_recordTimer").Offset);
+
+            long used;
+            Assert.AreEqual(Inst2, MonoClassReader.ActiveInstance(m, cls, active.Offset, out used));
+            Assert.AreEqual(Static2, used);
+            Assert.AreEqual(Static2, cls.PreferredStatic);
+
+            float t;
+            Assert.IsTrue(IgtDiscovery.TryReadFloat(m, Inst2 + 0xB0, out t));
+            Assert.AreEqual(4.75f, t);
+        }
+
         [Test]
         public void ReadAscii_Stops_At_The_Terminator_And_Rejects_Binary()
         {
