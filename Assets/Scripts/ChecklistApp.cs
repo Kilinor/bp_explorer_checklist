@@ -155,8 +155,8 @@ namespace BPChecklist
             // ... and stops the frame the Explorer's Trophy disappears from the table after being clicked. That moment
             // can't be watched (the trophy sits in whichever room was drafted last), so the watcher waits for the award
             // title card, which always comes up the same way, and the stop is back-dated by the fixed gap between them:
-            // trophy gone -> "THE EXPLORER'S TROPHY" title settled, measured frame by frame on two run videos (30 fps):
-            // 71 frames (Morning Room) and 74 frames (Throne Room); 2.42 s is the middle, so either is within 0.05 s.
+            // trophy gone -> "THE EXPLORER'S TROPHY" title settled, measured frame by frame on three run videos (30 fps):
+            // 71 frames (Morning Room), 74 (Throne Room), 73 (Vestibule); 2.42 s is the average, all within 0.05 s.
             stopWatcher = gameObject.AddComponent<RegionWatcher>();
             stopWatcher.Initialize("stop", WatchMode.Appear, -150, -150, 300, 300, true, 0.033f, 3);
             // watch only the letters of the title (the room behind changes every run);
