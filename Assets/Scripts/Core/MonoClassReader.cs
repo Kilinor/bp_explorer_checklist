@@ -1,0 +1,227 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace BPChecklist
+{
+    /// <summary>A field of a Mono class, read from its MonoClassField array.</summary>
+    public sealed class MonoField
+    {
+        public string Name;
+        public int Offset;       // instance fields: from the object start (includes the 16-byte header); static: into the static data
+        public bool IsStatic;
+        public bool IsLiteral;   // const: has no storage
+    }
+
+    /// <summary>A pointer to the class name and what it turned out to be.</summary>
+    public sealed class MonoClassCandidate
+    {
+        public long NamePtrAt;            // address holding the pointer to the class name
+        public long Klass;                // start of the MonoClass (its element_class points to itself)
+        public int Token;                 // metadata TypeDef token (0x02xxxxxx)
+        public int VTableSize;
+        public string Namespace = "";
+        public string Rejected;           // why this is not a MonoClass (null = accepted)
+
+        public long FieldsArray;          // MonoClassField[], 0 until Mono sets the fields up
+        public List<MonoField> Fields = new List<MonoField>();
+        public long RuntimeInfo;          // MonoClassRuntimeInfo, 0 until the class is used in a domain
+        public long VTable;               // MonoVTable for that domain
+        public List<long> StaticCandidates = new List<long>();   // possible static-data blocks (validated when Active is set)
+
+        public MonoField Field(string name)
+        {
+            foreach (var f in Fields) if (f.Name == name) return f;
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Finds a class and its static/instance fields by reading Mono's own runtime structures from another process.
+    /// Only layouts that are fixed in Mono's source are relied on:
+    ///
+    ///   MonoClass            starts with element_class (points to itself for ordinary classes) and contains, in order,
+    ///                        MonoImage *image; const char *name; const char *name_space; guint32 type_token; int vtable_size
+    ///   MonoClassField       { MonoType *type; const char *name; MonoClass *parent; int offset; }   (0x20 bytes)
+    ///   MonoType             attrs in the low 16 bits at +8 (FIELD_ATTRIBUTE_STATIC 0x10, LITERAL 0x40)
+    ///   MonoClassRuntimeInfo { guint16 max_domain; MonoVTable *domain_vtables[]; }   (array at +8)
+    ///   MonoVTable           klass at +0, domain at +0x10, method slots, then the static-data pointer
+    ///                        at vtable[vtable_size] (the slot array starts at +0x40 or +0x48 depending on the build)
+    ///
+    /// Where the fields / runtime-info pointers sit inside MonoClass varies between Mono versions, so they are found by
+    /// what they point at, not by offset.
+    /// </summary>
+    public static class MonoClassReader
+    {
+        const int ClassBytes = 0x300;                          // how much of the MonoClass is searched for pointers
+        static readonly int[] SlotArrayOffsets = { 0x48, 0x40, 0x50, 0x38 };
+
+        /// <summary>Every pointer to one of the name strings, checked against the MonoClass layout.</summary>
+        public static List<MonoClassCandidate> FindClasses(IProcessMemory mem, List<long> nameStrings, Func<bool> cancelled)
+        {
+            var list = new List<MonoClassCandidate>();
+            foreach (long n in IgtDiscovery.FindWords(mem, new HashSet<long>(nameStrings), true, cancelled))
+                list.Add(Inspect(mem, n));
+            return list;
+        }
+
+        /// <summary>Is the pointer at n the name field of a MonoClass?</summary>
+        public static MonoClassCandidate Inspect(IProcessMemory mem, long n)
+        {
+            var c = new MonoClassCandidate { NamePtrAt = n };
+            long image = IgtDiscovery.ReadLong(mem, n - 8);
+            long ns = IgtDiscovery.ReadLong(mem, n + 8);
+            c.Token = ReadInt(mem, n + 0x10);
+            c.VTableSize = ReadInt(mem, n + 0x14);
+
+            if ((c.Token >> 24) != 0x02) { c.Rejected = "type token 0x" + c.Token.ToString("X8") + " is not a TypeDef"; return c; }
+            if (c.VTableSize < 0 || c.VTableSize > 4096) { c.Rejected = "vtable_size " + c.VTableSize + " out of range"; return c; }
+            if (!LooksLikePointer(image)) { c.Rejected = "no image pointer before the name"; return c; }
+            if (!LooksLikeAddress(ns)) { c.Rejected = "no namespace pointer after the name"; return c; }
+            c.Namespace = ReadAscii(mem, ns, 128) ?? "?";
+
+            for (int d = 8; d <= 0x100; d += 8)
+            {
+                if (IgtDiscovery.ReadLong(mem, n - d) == n - d) { c.Klass = n - d; break; }
+            }
+            if (c.Klass == 0) c.Rejected = "no self-pointing element_class before the name";
+            return c;
+        }
+
+        /// <summary>
+        /// Fills in fields, the vtable and the static-data candidates as far as Mono has created them.
+        /// Cheap (reads the class and a few pointers), so it can run often while waiting for a run to start.
+        /// </summary>
+        public static void Resolve(IProcessMemory mem, MonoClassCandidate c)
+        {
+            if (c.Klass == 0) return;
+            var block = new byte[ClassBytes];
+            int got = mem.Read(c.Klass, block, block.Length);
+            got -= got % 8;
+
+            if (c.Fields.Count == 0) FindFields(mem, c, block, got);
+            if (c.VTable == 0) FindVTable(mem, c, block, got);
+            if (c.VTable != 0 && c.StaticCandidates.Count == 0)
+            {
+                foreach (int slots in SlotArrayOffsets)
+                {
+                    long s = IgtDiscovery.ReadLong(mem, c.VTable + slots + (long)c.VTableSize * 8);
+                    if (LooksLikePointer(s) && !c.StaticCandidates.Contains(s)) c.StaticCandidates.Add(s);
+                }
+            }
+        }
+
+        // MonoClass.fields: a pointer to an array of 0x20-byte entries whose parent is this class
+        static void FindFields(IProcessMemory mem, MonoClassCandidate c, byte[] block, int got)
+        {
+            long bestArr = 0;
+            int bestCount = 0;
+            for (int i = 0; i < got; i += 8)
+            {
+                long p = BitConverter.ToInt64(block, i);
+                if (!LooksLikePointer(p) || p == c.Klass) continue;
+                int count = 0;
+                while (count < 1024
+                       && IgtDiscovery.ReadLong(mem, p + count * 0x20L + 0x10) == c.Klass
+                       && LooksLikeAddress(IgtDiscovery.ReadLong(mem, p + count * 0x20L + 8)))   // name: any byte address
+                    count++;
+                if (count > bestCount) { bestCount = count; bestArr = p; }
+            }
+            if (bestCount == 0) return;
+
+            c.FieldsArray = bestArr;
+            for (int k = 0; k < bestCount; k++)
+            {
+                long f = bestArr + k * 0x20L;
+                long type = IgtDiscovery.ReadLong(mem, f);
+                int attrs = LooksLikePointer(type) ? ReadInt(mem, type + 8) & 0xFFFF : 0;
+                c.Fields.Add(new MonoField
+                {
+                    Name = ReadAscii(mem, IgtDiscovery.ReadLong(mem, f + 8), 96) ?? "?",
+                    Offset = ReadInt(mem, f + 0x18),
+                    IsStatic = (attrs & 0x10) != 0,
+                    IsLiteral = (attrs & 0x40) != 0
+                });
+            }
+        }
+
+        // MonoClass.runtime_info: { guint16 max_domain; MonoVTable *domain_vtables[max_domain + 1]; }
+        static void FindVTable(IProcessMemory mem, MonoClassCandidate c, byte[] block, int got)
+        {
+            for (int i = 0; i < got; i += 8)
+            {
+                long q = BitConverter.ToInt64(block, i);
+                if (!LooksLikePointer(q) || q == c.Klass) continue;
+                int maxDomain = ReadInt(mem, q) & 0xFFFF;
+                if (maxDomain > 64) continue;
+                for (int d = 0; d <= maxDomain; d++)
+                {
+                    long vt = IgtDiscovery.ReadLong(mem, q + 8 + d * 8L);
+                    if (!LooksLikePointer(vt) || vt == c.Klass) continue;
+                    if (IgtDiscovery.ReadLong(mem, vt) != c.Klass) continue;                   // MonoVTable.klass
+                    if (!LooksLikePointer(IgtDiscovery.ReadLong(mem, vt + 0x10))) continue;    // MonoVTable.domain
+                    c.RuntimeInfo = q;
+                    c.VTable = vt;
+                    return;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The object stored in the static field at activeOffset, if it is an instance of this class
+        /// (its header points at the class's vtable). staticUsed tells which static-data candidate held it.
+        /// </summary>
+        public static long ActiveInstance(IProcessMemory mem, MonoClassCandidate c, int activeOffset, out long staticUsed)
+        {
+            staticUsed = 0;
+            if (c.VTable == 0) return 0;
+            foreach (long s in c.StaticCandidates)
+            {
+                long a = IgtDiscovery.ReadLong(mem, s + activeOffset);
+                if (a != 0 && LooksLikePointer(a) && IgtDiscovery.ReadLong(mem, a) == c.VTable)
+                {
+                    staticUsed = s;
+                    return a;
+                }
+            }
+            return 0;
+        }
+
+        // ------------------------------------------------------------------ helpers
+
+        /// <summary>A pointer to a structure (8-byte aligned, user-space).</summary>
+        public static bool LooksLikePointer(long p)
+        {
+            return p >= 0x10000 && (p & 7) == 0 && p <= 0x7FFFFFFFFFFFL;
+        }
+
+        /// <summary>A pointer to bytes, e.g. a name in the metadata string heap (any alignment).</summary>
+        public static bool LooksLikeAddress(long p)
+        {
+            return p >= 0x10000 && p <= 0x7FFFFFFFFFFFL;
+        }
+
+        public static int ReadInt(IProcessMemory mem, long address)
+        {
+            var b = new byte[4];
+            return mem.Read(address, b, 4) < 4 ? 0 : BitConverter.ToInt32(b, 0);
+        }
+
+        /// <summary>A zero-terminated ASCII identifier/string, or null if it isn't one.</summary>
+        public static string ReadAscii(IProcessMemory mem, long address, int max)
+        {
+            if (!LooksLikeAddress(address)) return null;
+            var b = new byte[max];
+            int got = mem.Read(address, b, max);
+            if (got <= 0) return null;
+            var sb = new StringBuilder();
+            for (int i = 0; i < got; i++)
+            {
+                if (b[i] == 0) return sb.ToString();
+                if (b[i] < 0x20 || b[i] > 0x7E) return null;
+                sb.Append((char)b[i]);
+            }
+            return null;   // no terminator within max
+        }
+    }
+}

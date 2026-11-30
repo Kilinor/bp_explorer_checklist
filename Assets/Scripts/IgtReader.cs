@@ -11,7 +11,8 @@ namespace BPChecklist
     /// Reads the game's own in-game timer (IGT) straight from its memory, the same value the community autosplitter
     /// uses (StatsLogger._recordTimer), without LiveSplit. Windows (native) and Linux (Proton, needs ptrace access).
     ///
-    /// A background thread attaches to the game, finds the StatsLogger object (see IgtDiscovery), then polls the timer.
+    /// A background thread attaches to the game, finds StatsLogger through Mono's own structures (see MonoClassReader),
+    /// waits until a run creates the active instance (StatsLogger.Active), then polls _recordTimer.
     /// Days are accumulated like the autosplitter does: when the timer goes backwards (a new day) the previous day's time is kept.
     ///
     /// Files in Application.persistentDataPath:
@@ -54,8 +55,6 @@ namespace BPChecklist
         string lastAttachError;        // logged once per distinct reason, not every retry
         long lastSource;               // address of the object the timer was last read from
         DateTime nextTrace;            // periodic timer trace in the log while armed
-        string lastRescanKey;          // rescans are only written to the log when their result changes
-        DateTime nextRescanReport;
         float lastGood = float.NaN;    // last value read, kept across gaps so a day rollover during a load still counts
 
         const float StartWindow = 2f;    // a timer below this counts as freshly started
@@ -124,25 +123,19 @@ namespace BPChecklist
 
         void Loop(int gen)
         {
-            var opt = new IgtOptions
-            {
-                ClassName = settings.className,
-                TimerOffset = settings.timerOffset,
-                NameOffsets = settings.nameOffsets
-            };
-            Log("options: room id +0x" + opt.RoomIdOffset.ToString("X") + ", reference +0x" + opt.EventsOffset.ToString("X")
-                + ", rescan " + settings.waitRescanSeconds + " s while waiting, start limit " + settings.startLimitSeconds + " s");
+            Log("options: start limit " + settings.startLimitSeconds + " s, fallback timer offset 0x" + settings.timerOffset.ToString("X")
+                + ", class search every " + settings.waitRescanSeconds + " s until found");
             Func<bool> cancelled = () => gen != generation || !settings.enabled;
-            var b8 = new byte[8];
-            var b4 = new byte[4];
 
             IProcessMemory mem = null;
-            IgtDiscoveryResult disc = null;
+            List<long> names = null;                       // "StatsLogger\0" in the metadata string heap
+            List<MonoClassCandidate> classes = null;       // pointers to the name that look like a MonoClass
+            MonoClassCandidate cls = null;                 // the one whose vtable showed up (the game uses it)
+            int activeOffset = 0, timerOffset = settings.timerOffset;
+            bool offsetsKnown = false;
+            long staticUsed = 0;
             DateTime nextScan = DateTime.MinValue;
-            DateTime lastMotion = DateTime.UtcNow;
-            float[] last = null;
-            DateTime[] changedAt = null;
-            int pick = -1;
+            string lastClassKey = null, lastResolveState = null;
 
             try
             {
@@ -154,9 +147,9 @@ namespace BPChecklist
                         if (mem == null || !mem.IsAlive)
                         {
                             if (mem != null) { Log("game process ended"); mem.Dispose(); mem = null; }
-                            disc = null; last = null; changedAt = null; pick = -1;
-                            lock (gate) { prevTimer = float.NaN; lastGood = float.NaN; }
-                            lock (gate) { active = false; }
+                            names = null; classes = null; cls = null; offsetsKnown = false; staticUsed = 0;
+                            lastClassKey = lastResolveState = null;
+                            lock (gate) { prevTimer = float.NaN; lastGood = float.NaN; active = false; }
 
                             string err;
                             mem = ProcessMemoryFactory.Open(settings.processName, out err);
@@ -172,103 +165,138 @@ namespace BPChecklist
                             nextScan = DateTime.MinValue;
                         }
 
-                        // ---- (re)discover the StatsLogger object
                         bool manual;
                         lock (gate) { manual = rescanRequested; rescanRequested = false; }
-                        bool noChain = disc != null && disc.ChainPointer == 0;
-                        bool idle = (DateTime.UtcNow - lastMotion).TotalSeconds > 3;
-
-                        if (manual || disc == null && DateTime.UtcNow >= nextScan)
+                        if (manual)
                         {
-                            SetStatus("IGT: searching the game's memory...");
-                            Log("--- full scan ---");
-                            disc = IgtDiscovery.Discover(mem, opt, Log, cancelled);
-                            if (cancelled()) break;
+                            Log("--- search again (requested) ---");
+                            names = null; classes = null; cls = null; offsetsKnown = false; staticUsed = 0;
+                            lastClassKey = lastResolveState = null;
+                            nextScan = DateTime.MinValue;
+                        }
 
-                            if (!disc.ClassFound)
+                        // ---- 1) the class name in the metadata string heap (there for the whole process)
+                        if (names == null)
+                        {
+                            if (DateTime.UtcNow < nextScan) { Sleep(200, cancelled); continue; }
+                            SetStatus("IGT: searching the game's memory...");
+                            var sw = System.Diagnostics.Stopwatch.StartNew();
+                            names = IgtDiscovery.FindBytes(mem, Encoding.ASCII.GetBytes(settings.className + "\0"), cancelled);
+                            Log("scan 1: " + names.Count + " occurrence(s) of \"" + settings.className + "\"  (" + sw.ElapsedMilliseconds + " ms)");
+                            if (names.Count == 0)
                             {
-                                Log("class not found yet; retrying in " + (settings.rescanSeconds * 2) + " s");
+                                names = null;
                                 SetStatus("IGT: " + settings.className + " not found yet (is the game past the title screen?)");
-                                disc = null;
-                                nextScan = DateTime.UtcNow.AddSeconds(settings.rescanSeconds * 2);
+                                nextScan = DateTime.UtcNow.AddSeconds(10);
                                 continue;
                             }
-                            LogCandidates(mem, disc, opt);
-                            ResetCandidates(disc, out last, out changedAt, out pick);
-                            nextScan = DateTime.UtcNow.AddSeconds(Mathf.Max(1, settings.waitRescanSeconds));
                         }
-                        else if (noChain && idle && DateTime.UtcNow >= nextScan)
+
+                        // ---- 2) MonoClass candidates: a pointer to the name inside the MonoClass layout
+                        if (classes == null || (cls == null && DateTime.UtcNow >= nextScan))
                         {
-                            // no active StatsLogger yet: its vtable and objects appear when a run starts, so look for
-                            // new vtables, then for objects and the static link (only logged when the result changes)
-                            var lines = new List<string>();
-                            IgtDiscovery.RefreshVTables(mem, opt, disc, lines.Add, cancelled);
-                            IgtDiscovery.FindInstances(mem, opt, disc, lines.Add, cancelled);
-                            string key = disc.VTables.Count + "/" + disc.Instances.Count + "/" + disc.ChainPointer;
-                            if (key != lastRescanKey || DateTime.UtcNow >= nextRescanReport)
+                            var sw = System.Diagnostics.Stopwatch.StartNew();
+                            var found = MonoClassReader.FindClasses(mem, names, cancelled);
+                            if (cancelled()) break;
+
+                            // keep what we had (resolved state) for classes already known
+                            var merged = new List<MonoClassCandidate>();
+                            foreach (var c in found)
                             {
-                                Log("--- rescan (vtables " + disc.VTables.Count + ", objects " + disc.Instances.Count + ") ---");
-                                foreach (var line in lines) Log(line);
-                                lastRescanKey = key;
-                                nextRescanReport = DateTime.UtcNow.AddSeconds(60);
+                                var old = classes == null ? null : classes.Find(o => o.NamePtrAt == c.NamePtrAt && o.Klass == c.Klass);
+                                merged.Add(old ?? c);
                             }
-                            if (disc.ChainPointer == 0) ResetCandidates(disc, out last, out changedAt, out pick);
-                            else LogActive(mem, disc, opt);
-                            nextScan = DateTime.UtcNow.AddSeconds(Mathf.Max(1, settings.waitRescanSeconds));
+                            classes = merged;
+
+                            var key = new StringBuilder();
+                            foreach (var c in classes) key.Append(c.NamePtrAt).Append(c.Rejected == null ? "+" : "-");
+                            if (key.ToString() != lastClassKey)
+                            {
+                                lastClassKey = key.ToString();
+                                Log("scan 2: " + classes.Count + " pointer(s) to the name  (" + sw.ElapsedMilliseconds + " ms)");
+                                foreach (var c in classes)
+                                    Log("  at 0x" + c.NamePtrAt.ToString("X") + ": " + (c.Rejected == null
+                                        ? "MonoClass 0x" + c.Klass.ToString("X") + " (name at +0x" + (c.NamePtrAt - c.Klass).ToString("X")
+                                          + "), token 0x" + c.Token.ToString("X8") + ", namespace \"" + c.Namespace + "\", vtable_size " + c.VTableSize
+                                        : "not a class: " + c.Rejected));
+                            }
+                            // with a MonoClass in hand, waiting is a cheap re-read (step 3); the full search only repeats
+                            // occasionally in case another class with this name turns up
+                            bool anyClass = classes.Exists(c => c.Rejected == null);
+                            nextScan = DateTime.UtcNow.AddSeconds(anyClass ? 15 : Mathf.Max(1, settings.waitRescanSeconds));
                         }
 
-                        if (disc == null) { Sleep(200, cancelled); continue; }
+                        // ---- 3) fields, vtable and static data appear when the game first uses the class (a run starts)
+                        if (cls == null)
+                        {
+                            foreach (var c in classes)
+                            {
+                                if (c.Rejected != null) continue;
+                                MonoClassReader.Resolve(mem, c);
+                                if (c.VTable != 0 && c.StaticCandidates.Count > 0) { cls = c; break; }
+                            }
 
-                        // ---- read the timer
+                            var st = new StringBuilder();
+                            foreach (var c in classes)
+                            {
+                                if (c.Rejected != null) continue;
+                                st.Append("class 0x").Append(c.Klass.ToString("X")).Append(": fields ").Append(c.Fields.Count)
+                                  .Append(", vtable ").Append(c.VTable == 0 ? "not yet" : "0x" + c.VTable.ToString("X"))
+                                  .Append(", static data candidates ").Append(c.StaticCandidates.Count).Append("; ");
+                            }
+                            string state = st.Length == 0 ? "no MonoClass among the pointers to the name yet" : st.ToString();
+                            if (state != lastResolveState) { Log(state); lastResolveState = state; }
+
+                            if (cls == null)
+                            {
+                                Process(false, false, 0f, 0);
+                                SetStatus("IGT: found the game, waiting for " + settings.className + " (start a run)");
+                                Sleep(500, cancelled);
+                                continue;
+                            }
+                        }
+
+                        // ---- offsets from the class's own field list (fall back to the autosplitter's values)
+                        if (!offsetsKnown)
+                        {
+                            if (cls.Fields.Count == 0) MonoClassReader.Resolve(mem, cls);
+                            var fieldList = new StringBuilder();
+                            foreach (var f in cls.Fields)
+                                fieldList.Append(f.IsStatic ? "static " : "").Append(f.IsLiteral ? "const " : "")
+                                         .Append(f.Name).Append(" +0x").Append(f.Offset.ToString("X")).Append("; ");
+                            Log("using MonoClass 0x" + cls.Klass.ToString("X") + ", vtable 0x" + cls.VTable.ToString("X")
+                                + ", fields: " + (fieldList.Length > 0 ? fieldList.ToString() : "(none set up yet)"));
+
+                            MonoField activeF = cls.Field("Active");
+                            if (activeF == null || !activeF.IsStatic)
+                                foreach (var f in cls.Fields) if (f.IsStatic && !f.IsLiteral) { activeF = f; break; }
+                            MonoField timerF = cls.Field("_recordTimer");
+
+                            activeOffset = activeF != null ? activeF.Offset : 0;
+                            timerOffset = timerF != null ? timerF.Offset : settings.timerOffset;
+                            Log("static " + (activeF != null ? activeF.Name : "(first, assumed)") + " at +0x" + activeOffset.ToString("X")
+                                + ", timer " + (timerF != null ? "_recordTimer" : "(fallback)") + " at +0x" + timerOffset.ToString("X"));
+                            offsetsKnown = true;
+                        }
+
+                        // ---- 4) read the timer of the active StatsLogger
+                        long used;
+                        long activeObj = MonoClassReader.ActiveInstance(mem, cls, activeOffset, out used);
+                        if (used != 0 && used != staticUsed)
+                        {
+                            staticUsed = used;
+                            Log("static data at 0x" + used.ToString("X") + " holds the active instance");
+                        }
+
                         bool have = false;
-                        bool objectPresent = true;
                         float cur = 0f;
-                        long source = 0;
-                        string mode;
+                        if (activeObj != 0 && IgtDiscovery.TryReadFloat(mem, activeObj + timerOffset, out cur))
+                            have = IgtDiscovery.SaneTimer(cur);
 
-                        if (disc.ChainPointer != 0)
-                        {
-                            mode = "chain";
-                            long x = ReadLong(mem, disc.ChainPointer, b8);
-                            objectPresent = x != 0;
-                            if (x != 0 && mem.Read(x + opt.TimerOffset, b4, 4) == 4)
-                            {
-                                cur = BitConverter.ToSingle(b4, 0);
-                                have = IgtDiscovery.SaneTimer(cur);
-                                source = x;
-                            }
-                        }
-                        else
-                        {
-                            mode = disc.Instances.Count + " candidate(s)";
-                            DateTime now = DateTime.UtcNow;
-                            for (int i = 0; i < disc.Instances.Count; i++)
-                            {
-                                if (mem.Read(disc.Instances[i] + opt.TimerOffset, b4, 4) != 4) continue;
-                                float v = BitConverter.ToSingle(b4, 0);
-                                if (!IgtDiscovery.SaneTimer(v)) continue;
-                                if (float.IsNaN(last[i])) { last[i] = v; continue; }   // first sample: nothing to compare with yet
-                                if (v != last[i]) { changedAt[i] = now; lastMotion = now; last[i] = v; }
-                            }
-
-                            // the candidate that changed most recently is the live one
-                            DateTime best = DateTime.MinValue;
-                            int bi = -1;
-                            for (int i = 0; i < changedAt.Length; i++)
-                                if (changedAt[i] > best && (now - changedAt[i]).TotalSeconds < 2) { best = changedAt[i]; bi = i; }
-                            if (bi >= 0 && bi != pick)
-                            {
-                                pick = bi;
-                                Log("tracking candidate #" + bi + " at 0x" + disc.Instances[bi].ToString("X") + " (timer is changing)");
-                            }
-                            if (pick >= 0) { cur = last[pick]; have = true; source = disc.Instances[pick]; }
-                            objectPresent = pick >= 0;
-                        }
-
-                        Process(have, objectPresent, cur, source);
+                        Process(have, activeObj != 0, cur, activeObj);
                         SetStatus(have
-                            ? "IGT: reading (" + mode + ")  " + cur.ToString("0.00") + " s"
-                            : "IGT: found the game (" + mode + "), waiting for a run to start");
+                            ? "IGT: reading  " + cur.ToString("0.00") + " s"
+                            : "IGT: found " + settings.className + ", waiting for a run to start");
 
                         Sleep(Mathf.Max(5, settings.pollMs), cancelled);
                     }
@@ -354,56 +382,9 @@ namespace BPChecklist
             Log(what);
         }
 
-        void LogActive(IProcessMemory mem, IgtDiscoveryResult disc, IgtOptions opt)
-        {
-            var b = new byte[8];
-            long x = ReadLong(mem, disc.ChainPointer, b);
-            if (x == 0) { Log("static block 0x" + disc.ChainPointer.ToString("X") + " -> no active instance yet"); return; }
-            float t;
-            IgtDiscovery.TryReadFloat(mem, x + opt.TimerOffset, out t);
-            Log("static block 0x" + disc.ChainPointer.ToString("X") + " -> active instance 0x" + x.ToString("X")
-                + ", timer " + t.ToString("0.000") + " s, plausible " + IgtDiscovery.PlausibleInstance(mem, opt, x));
-        }
-
-        static void ResetCandidates(IgtDiscoveryResult disc, out float[] last, out DateTime[] changedAt, out int pick)
-        {
-            last = new float[disc.Instances.Count];
-            changedAt = new DateTime[disc.Instances.Count];
-            for (int i = 0; i < last.Length; i++) last[i] = float.NaN;
-            pick = -1;
-        }
-
         static long ReadLong(IProcessMemory mem, long addr, byte[] b8)
         {
             return mem.Read(addr, b8, 8) < 8 ? 0 : BitConverter.ToInt64(b8, 0);
-        }
-
-        // what was found, with floats around the timer offset to help correct the offset if 0xB0 is wrong
-        void LogCandidates(IProcessMemory mem, IgtDiscoveryResult disc, IgtOptions opt)
-        {
-            Log("vtables: " + string.Join(", ", disc.VTables.ConvertAll(v => "0x" + v.ToString("X")).ToArray()));
-            int shown = 0;
-            foreach (long o in disc.Instances)
-            {
-                if (shown++ >= 8) break;
-                var sb = new StringBuilder("instance 0x" + o.ToString("X") + ": ");
-                for (int off = opt.TimerOffset - 0x10; off <= opt.TimerOffset + 0x10; off += 4)
-                {
-                    float f;
-                    int iv = 0;
-                    var b = new byte[4];
-                    if (mem.Read(o + off, b, 4) == 4) iv = BitConverter.ToInt32(b, 0);
-                    f = BitConverter.ToSingle(b, 0);
-                    sb.Append("+0x" + off.ToString("X") + "=" + f.ToString("0.###") + "/" + iv + "  ");
-                }
-                Log(sb.ToString());
-            }
-            if (disc.ChainPointer != 0)
-            {
-                var b = new byte[8];
-                long x = ReadLong(mem, disc.ChainPointer, b);
-                Log("static block 0x" + disc.ChainPointer.ToString("X") + " -> active instance 0x" + x.ToString("X"));
-            }
         }
 
         // ------------------------------------------------------------------ helpers

@@ -1,0 +1,167 @@
+using NUnit.Framework;
+
+namespace BPChecklist.Tests
+{
+    /// <summary>Mono's runtime structures laid out by hand in a fake process image.</summary>
+    public class MonoClassReaderTests
+    {
+        const long Base = 0x200000;
+        const long NameStr = Base + 0x101;      // strings in the metadata heap are not aligned
+        const long NsStr = Base + 0x10D;
+        const long ActiveStr = Base + 0x141;
+        const long RoomStr = Base + 0x149;
+        const long TimerStr = Base + 0x157;
+        const long Klass = Base + 0x400;        // MonoClass
+        const long Fields = Base + 0x800;       // MonoClassField[3]
+        const long TStatic = Base + 0xA00;      // MonoType (static)
+        const long TInst = Base + 0xA20;        // MonoType (instance)
+        const long RuntimeInfo = Base + 0xC00;  // MonoClassRuntimeInfo
+        const long VTable = Base + 0x1000;      // MonoVTable
+        const long Statics = Base + 0x1400;     // static data
+        const long Instance = Base + 0x1800;    // the StatsLogger object
+        const long Image = Base + 0x3000;
+        const long HashEntry = Base + 0x2000;   // a lookup-table entry that also points at the name
+        const int VTableSize = 10;
+
+        // the main menu: the class exists, but its fields and vtable have not been set up yet
+        static FakeMemory Menu()
+        {
+            var m = new FakeMemory(Base, 0x4000);
+            m.PutAscii(NameStr, "StatsLogger\0");
+            m.PutAscii(NsStr, "\0");
+            m.PutAscii(ActiveStr, "Active\0");
+            m.PutAscii(RoomStr, "_lastRoomID\0");
+            m.PutAscii(TimerStr, "_recordTimer\0");
+
+            m.PutLong(Klass, Klass);                    // element_class
+            m.PutLong(Klass + 8, Klass);                // cast_class
+            m.PutLong(Klass + 0x40, Image);             // image
+            m.PutLong(Klass + 0x48, NameStr);           // name
+            m.PutLong(Klass + 0x50, NsStr);             // name_space
+            m.PutInt(Klass + 0x58, 0x02000123);         // type_token
+            m.PutInt(Klass + 0x5C, VTableSize);         // vtable_size
+
+            // something else that points at the name (e.g. a name-cache entry)
+            m.PutLong(HashEntry, NameStr);
+            m.PutLong(HashEntry + 8, Base + 0x2100);
+            return m;
+        }
+
+        // a run starts: Mono sets up the fields, the vtable, static data and StatsLogger.Active
+        static void StartRun(FakeMemory m, float timer)
+        {
+            PutField(m, 0, TStatic, ActiveStr, 0);
+            PutField(m, 1, TInst, RoomStr, 0x70);
+            PutField(m, 2, TInst, TimerStr, 0xB0);
+            m.PutInt(TStatic + 8, 0x0016);              // FIELD_ATTRIBUTE_STATIC | public
+            m.PutInt(TInst + 8, 0x0001);                // private
+            m.PutLong(Klass + 0x98, Fields);            // MonoClass.fields
+
+            m.PutInt(RuntimeInfo, 1);                   // max_domain = 1
+            m.PutLong(RuntimeInfo + 8, 0);              // domain 0: none
+            m.PutLong(RuntimeInfo + 0x10, VTable);      // domain 1: our vtable
+            m.PutLong(Klass + 0xC8, RuntimeInfo);       // MonoClass.runtime_info
+
+            m.PutLong(VTable, Klass);
+            m.PutLong(VTable + 0x10, 0x7FF000000000L);  // domain
+            m.PutLong(VTable + 0x48 + VTableSize * 8, Statics);   // vtable[vtable_size] = static data
+
+            m.PutLong(Statics, Instance);               // StatsLogger.Active
+            m.PutLong(Instance, VTable);                // object header
+            m.PutInt(Instance + 0x70, 5);
+            m.PutFloat(Instance + 0xB0, timer);
+        }
+
+        static void PutField(FakeMemory m, int i, long type, long name, int offset)
+        {
+            long f = Fields + i * 0x20;
+            m.PutLong(f, type);
+            m.PutLong(f + 8, name);
+            m.PutLong(f + 0x10, Klass);
+            m.PutInt(f + 0x18, offset);
+        }
+
+        [Test]
+        public void Finds_The_Class_And_Rejects_Other_Pointers_To_The_Name()
+        {
+            var m = Menu();
+            var list = MonoClassReader.FindClasses(m, new System.Collections.Generic.List<long> { NameStr }, null);
+
+            Assert.AreEqual(2, list.Count);
+            var cls = list.Find(c => c.Rejected == null);
+            Assert.IsNotNull(cls);
+            Assert.AreEqual(Klass, cls.Klass);
+            Assert.AreEqual(0x02000123, cls.Token);
+            Assert.AreEqual(VTableSize, cls.VTableSize);
+            Assert.AreEqual("", cls.Namespace);
+
+            var other = list.Find(c => c.NamePtrAt == HashEntry);
+            Assert.IsNotNull(other.Rejected);
+        }
+
+        [Test]
+        public void At_The_Menu_Nothing_Is_Resolved_Yet()
+        {
+            var m = Menu();
+            var cls = MonoClassReader.Inspect(m, Klass + 0x48);
+            MonoClassReader.Resolve(m, cls);
+
+            Assert.AreEqual(0, cls.Fields.Count);
+            Assert.AreEqual(0, cls.VTable);
+            Assert.AreEqual(0, cls.StaticCandidates.Count);
+            long used;
+            Assert.AreEqual(0, MonoClassReader.ActiveInstance(m, cls, 0, out used));
+        }
+
+        [Test]
+        public void When_A_Run_Starts_Fields_VTable_And_Active_Instance_Are_Found()
+        {
+            var m = Menu();
+            var cls = MonoClassReader.Inspect(m, Klass + 0x48);
+            MonoClassReader.Resolve(m, cls);
+
+            StartRun(m, 2.5f);
+            MonoClassReader.Resolve(m, cls);
+
+            Assert.AreEqual(3, cls.Fields.Count);
+            var active = cls.Field("Active");
+            Assert.IsTrue(active.IsStatic);
+            Assert.AreEqual(0, active.Offset);
+            Assert.AreEqual(0xB0, cls.Field("_recordTimer").Offset);
+            Assert.IsFalse(cls.Field("_recordTimer").IsStatic);
+
+            Assert.AreEqual(VTable, cls.VTable);
+            CollectionAssert.Contains(cls.StaticCandidates, Statics);
+
+            long used;
+            Assert.AreEqual(Instance, MonoClassReader.ActiveInstance(m, cls, active.Offset, out used));
+            Assert.AreEqual(Statics, used);
+
+            float t;
+            Assert.IsTrue(IgtDiscovery.TryReadFloat(m, Instance + cls.Field("_recordTimer").Offset, out t));
+            Assert.AreEqual(2.5f, t);
+        }
+
+        [Test]
+        public void Active_Null_Means_No_Instance()
+        {
+            var m = Menu();
+            var cls = MonoClassReader.Inspect(m, Klass + 0x48);
+            StartRun(m, 1f);
+            MonoClassReader.Resolve(m, cls);
+            m.PutLong(Statics, 0);                      // back at the menu: Active = null
+
+            long used;
+            Assert.AreEqual(0, MonoClassReader.ActiveInstance(m, cls, 0, out used));
+        }
+
+        [Test]
+        public void ReadAscii_Stops_At_The_Terminator_And_Rejects_Binary()
+        {
+            var m = Menu();
+            Assert.AreEqual("StatsLogger", MonoClassReader.ReadAscii(m, NameStr, 64));
+            Assert.IsNull(MonoClassReader.ReadAscii(m, Klass + 0x58, 64));   // token bytes 23 01 00 02: not text
+            Assert.IsNull(MonoClassReader.ReadAscii(m, 0, 64));
+        }
+    }
+}

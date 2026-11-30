@@ -38,6 +38,7 @@ namespace BPChecklist.Tests
         }
 
         public void PutLong(long addr, long v) { Buffer.BlockCopy(BitConverter.GetBytes(v), 0, data, (int)(addr - baseAddr), 8); }
+        public void PutInt(long addr, int v) { Buffer.BlockCopy(BitConverter.GetBytes(v), 0, data, (int)(addr - baseAddr), 4); }
         public void PutFloat(long addr, float v) { Buffer.BlockCopy(BitConverter.GetBytes(v), 0, data, (int)(addr - baseAddr), 4); }
         public void PutAscii(long addr, string s) { byte[] b = Encoding.ASCII.GetBytes(s); Buffer.BlockCopy(b, 0, data, (int)(addr - baseAddr), b.Length); }
     }
