@@ -27,6 +27,8 @@ namespace BPChecklist
     {
         public string ClassName = "StatsLogger";
         public int TimerOffset = 0xB0;                                   // StatsLogger._recordTimer (from the community autosplitter)
+        public int RoomIdOffset = 0x70;                                  // StatsLogger._lastRoomID (int)
+        public int EventsOffset = 0xB8;                                  // a reference field: null or an object pointer
         public int[] NameOffsets = { 0x40, 0x48, 0x50, 0x38, 0x58 };    // where MonoClass.name may sit inside the class struct
     }
 
@@ -203,10 +205,14 @@ namespace BPChecklist
             if (log == null) log = s => { };
             var sw = Stopwatch.StartNew();
 
-            // 4) every instance starts with a pointer to its vtable
-            var objs = FindWords(mem, new HashSet<long>(res.VTables), true, cancelled);
+            // 4) every instance starts with a pointer to its vtable; keep only the ones shaped like a StatsLogger
+            var headers = FindWords(mem, new HashSet<long>(res.VTables), true, cancelled);
+            var objs = new List<long>();
+            foreach (long o in headers)
+                if (PlausibleInstance(mem, opt, o)) objs.Add(o);
             var objSet = new HashSet<long>(objs);
-            log("scan 4: " + objs.Count + " object header(s) pointing at those vtables  (" + sw.ElapsedMilliseconds + " ms)");
+            log("scan 4: " + headers.Count + " object header(s) pointing at those vtables, " + objs.Count
+                + " shaped like " + opt.ClassName + "  (" + sw.ElapsedMilliseconds + " ms)");
 
             // 5) after the vtable's method slots comes a pointer to the static data block;
             //    its first static field is the active instance, which is what the autosplitter follows
@@ -237,13 +243,30 @@ namespace BPChecklist
             res.Instances.Clear();
             foreach (long o in objs)
             {
-                float v;
-                if (!TryReadFloat(mem, o + opt.TimerOffset, out v) || !SaneTimer(v)) continue;
                 res.Instances.Add(o);
                 if (res.Instances.Count >= 64) break;
             }
-            log(res.Instances.Count + " instance candidate(s) with a plausible timer at +0x" + opt.TimerOffset.ToString("X"));
+            log(res.Instances.Count + " instance candidate(s)");
             return res;
+        }
+
+        /// <summary>
+        /// Does the object at o look like a StatsLogger? A sane timer float, a small room-ID int, and a reference field
+        /// that is null or a plausible pointer. Rejects the unrelated objects that share a false-positive vtable.
+        /// </summary>
+        public static bool PlausibleInstance(IProcessMemory mem, IgtOptions opt, long o)
+        {
+            float timer;
+            if (!TryReadFloat(mem, o + opt.TimerOffset, out timer) || !SaneTimer(timer)) return false;
+
+            var b4 = new byte[4];
+            if (mem.Read(o + opt.RoomIdOffset, b4, 4) < 4) return false;
+            int room = BitConverter.ToInt32(b4, 0);
+            if (room < -1 || room > 4096) return false;
+
+            long reference = ReadLong(mem, o + opt.EventsOffset);
+            if (reference != 0 && (reference < 0x10000 || (reference & 7) != 0 || reference > 0x7FFFFFFFFFFFL)) return false;
+            return true;
         }
     }
 }

@@ -107,6 +107,20 @@ namespace BPChecklist.Tests
         }
 
         [Test]
+        public void Rejects_Objects_That_Are_Not_Shaped_Like_StatsLogger()
+        {
+            var bad = BuildProcess(0x48, true);
+            bad.PutLong(Instance + 0xB8, 0x123457L);          // "reference" field that is not an aligned pointer
+            var res = IgtDiscovery.Discover(bad, new IgtOptions(), null, null);
+            CollectionAssert.DoesNotContain(res.Instances, Instance);
+            Assert.AreEqual(0, res.ChainPointer);
+
+            var badRoom = BuildProcess(0x48, true);
+            badRoom.PutLong(Instance + 0x70, 0x7FFFFFFF);       // room id far out of range
+            Assert.IsFalse(IgtDiscovery.PlausibleInstance(badRoom, new IgtOptions(), Instance));
+        }
+
+        [Test]
         public void Missing_Class_Is_Reported()
         {
             var res = IgtDiscovery.Discover(new FakeMemory(Base, 0x2000), new IgtOptions(), null, null);

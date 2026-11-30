@@ -29,6 +29,8 @@ namespace BPChecklist
             public int[] nameOffsets = { 64, 72, 80, 56, 88 };         // MonoClass.name candidates (0x40, 0x48, 0x50, 0x38, 0x58)
             public int pollMs = 16;
             public int rescanSeconds = 10;
+            public int waitRescanSeconds = 4;                          // while no active StatsLogger is known (menus, loading)
+            public float startLimitSeconds = 120f;                     // a newly seen timer below this can still start the run
         }
 
         public event Action Started;   // main thread: the in-game timer began counting from 0
@@ -49,9 +51,11 @@ namespace BPChecklist
         bool armed = true, sawZero, startedPending, rescanRequested;
         float prevTimer = float.NaN;   // previous sample (NaN while the timer can't be read)
         string lastAttachError;        // logged once per distinct reason, not every retry
+        long lastSource;               // address of the object the timer was last read from
+        DateTime nextTrace;            // periodic timer trace in the log while armed
         float lastGood = float.NaN;    // last value read, kept across gaps so a day rollover during a load still counts
 
-        const float StartWindow = 2f;    // a fresh day's timer reads below this when we first see it counting
+        const float StartWindow = 2f;    // a timer below this counts as freshly started
         const float RolloverDrop = 1f;   // the timer going back by more than this = a new day
 
         StreamWriter logWriter;
@@ -100,7 +104,7 @@ namespace BPChecklist
         /// <summary>New run: forget the accumulated days and wait for the next start.</summary>
         public void ResetRun()
         {
-            lock (gate) { baseTimer = 0; current = 0; armed = true; sawZero = false; prevTimer = float.NaN; lastGood = float.NaN; }
+            lock (gate) { baseTimer = 0; current = 0; armed = true; sawZero = false; prevTimer = float.NaN; lastGood = float.NaN; lastSource = 0; }
         }
 
         /// <summary>Search the game's memory again.</summary>
@@ -123,6 +127,8 @@ namespace BPChecklist
                 TimerOffset = settings.timerOffset,
                 NameOffsets = settings.nameOffsets
             };
+            Log("options: room id +0x" + opt.RoomIdOffset.ToString("X") + ", reference +0x" + opt.EventsOffset.ToString("X")
+                + ", rescan " + settings.waitRescanSeconds + " s while waiting, start limit " + settings.startLimitSeconds + " s");
             Func<bool> cancelled = () => gen != generation || !settings.enabled;
             var b8 = new byte[8];
             var b4 = new byte[4];
@@ -186,7 +192,7 @@ namespace BPChecklist
                             }
                             LogCandidates(mem, disc, opt);
                             ResetCandidates(disc, out last, out changedAt, out pick);
-                            nextScan = DateTime.UtcNow.AddSeconds(settings.rescanSeconds);
+                            nextScan = DateTime.UtcNow.AddSeconds(Mathf.Max(1, settings.waitRescanSeconds));
                         }
                         else if (noChain && idle && DateTime.UtcNow >= nextScan)
                         {
@@ -194,7 +200,8 @@ namespace BPChecklist
                             Log("--- instance rescan ---");
                             IgtDiscovery.FindInstances(mem, opt, disc, Log, cancelled);
                             if (disc.ChainPointer == 0) ResetCandidates(disc, out last, out changedAt, out pick);
-                            nextScan = DateTime.UtcNow.AddSeconds(settings.rescanSeconds);
+                            else LogActive(mem, disc, opt);
+                            nextScan = DateTime.UtcNow.AddSeconds(Mathf.Max(1, settings.waitRescanSeconds));
                         }
 
                         if (disc == null) { Sleep(200, cancelled); continue; }
@@ -203,6 +210,7 @@ namespace BPChecklist
                         bool have = false;
                         bool objectPresent = true;
                         float cur = 0f;
+                        long source = 0;
                         string mode;
 
                         if (disc.ChainPointer != 0)
@@ -214,6 +222,7 @@ namespace BPChecklist
                             {
                                 cur = BitConverter.ToSingle(b4, 0);
                                 have = IgtDiscovery.SaneTimer(cur);
+                                source = x;
                             }
                         }
                         else
@@ -239,11 +248,11 @@ namespace BPChecklist
                                 pick = bi;
                                 Log("tracking candidate #" + bi + " at 0x" + disc.Instances[bi].ToString("X") + " (timer is changing)");
                             }
-                            if (pick >= 0) { cur = last[pick]; have = true; }
+                            if (pick >= 0) { cur = last[pick]; have = true; source = disc.Instances[pick]; }
                             objectPresent = pick >= 0;
                         }
 
-                        Process(have, objectPresent, cur);
+                        Process(have, objectPresent, cur, source);
                         SetStatus(have
                             ? "IGT: reading (" + mode + ")  " + cur.ToString("0.00") + " s"
                             : "IGT: found the game (" + mode + "), waiting for a run to start");
@@ -266,7 +275,7 @@ namespace BPChecklist
 
         // ---- timer bookkeeping (same logic as the autosplitter: start on 0 -> counting, accumulate across days)
 
-        void Process(bool have, bool objectPresent, float cur)
+        void Process(bool have, bool objectPresent, float cur, long source)
         {
             lock (gate)
             {
@@ -276,12 +285,22 @@ namespace BPChecklist
                     if (!objectPresent && armed) sawZero = true;   // no active day: the next counting timer can be a start
                     active = false;
                     prevTimer = float.NaN;                         // lastGood is kept on purpose
+                    Trace("no timer (" + (objectPresent ? "object present, value not a timer" : "no active object") + ")");
                     return;
                 }
 
-                // A new day (or a new StatsLogger) restarts the timer. Exact zero is rarely seen at 60 Hz, so a drop of
-                // more than a second counts as a rollover, and the previous day's last value is banked - even if the
-                // object was missing for a while in between.
+                // a different object than before = a new StatsLogger (new run or new day): don't compare across objects,
+                // and while armed it counts as a fresh start even if we first see it a few seconds late
+                if (source != lastSource)
+                {
+                    Log("reading the timer from object 0x" + source.ToString("X") + " (timer " + cur.ToString("0.000") + " s)");
+                    lastSource = source;
+                    prevTimer = float.NaN;
+                    if (armed) sawZero = true;
+                }
+
+                // A new day restarts the timer. Exact zero is rarely seen at 60 Hz, so a drop of more than a second counts
+                // as a rollover, and the previous day's last value is banked - even across a loading gap.
                 if (!armed && !float.IsNaN(lastGood) && cur + RolloverDrop < lastGood)
                 {
                     baseTimer += lastGood;
@@ -290,18 +309,21 @@ namespace BPChecklist
 
                 if (armed)
                 {
-                    if (cur < StartWindow) sawZero = true;          // fresh (near-zero) timer seen
+                    if (cur < StartWindow) sawZero = true;
 
-                    // start = a fresh timer that is now counting up. A timer first seen mid-day (the game was already
-                    // running) never qualifies, because it is never below the start window.
+                    // start = a fresh timer that is counting up. Seen late (the object can take a few seconds to find)
+                    // it still starts, back-dated by the timer's own value; a timer already well into a day never does.
                     bool counting = !float.IsNaN(prevTimer) && cur > prevTimer;
-                    if (sawZero && counting && cur < StartWindow + 3f)
+                    if (sawZero && counting && cur < settings.startLimitSeconds)
                     {
                         armed = false;
                         baseTimer = 0;
                         startedPending = true;
-                        Log("run start: in-game timer counting " + prevTimer.ToString("0.000") + " -> " + cur.ToString("0.000"));
+                        Log("run start: in-game timer counting " + prevTimer.ToString("0.000") + " -> " + cur.ToString("0.000")
+                            + " s (clock back-dated by that much)");
                     }
+                    else Trace("armed: timer " + cur.ToString("0.000") + (counting ? " counting" : " not moving")
+                               + (sawZero ? "" : ", waiting for a fresh timer"));
                 }
 
                 prevTimer = cur;
@@ -309,6 +331,25 @@ namespace BPChecklist
                 current = cur;
                 active = true;
             }
+        }
+
+        // at most one trace line every 5 s, so the log shows what the reader saw without flooding
+        void Trace(string what)
+        {
+            if (DateTime.UtcNow < nextTrace) return;
+            nextTrace = DateTime.UtcNow.AddSeconds(5);
+            Log(what);
+        }
+
+        void LogActive(IProcessMemory mem, IgtDiscoveryResult disc, IgtOptions opt)
+        {
+            var b = new byte[8];
+            long x = ReadLong(mem, disc.ChainPointer, b);
+            if (x == 0) { Log("static block 0x" + disc.ChainPointer.ToString("X") + " -> no active instance yet"); return; }
+            float t;
+            IgtDiscovery.TryReadFloat(mem, x + opt.TimerOffset, out t);
+            Log("static block 0x" + disc.ChainPointer.ToString("X") + " -> active instance 0x" + x.ToString("X")
+                + ", timer " + t.ToString("0.000") + " s, plausible " + IgtDiscovery.PlausibleInstance(mem, opt, x));
         }
 
         static void ResetCandidates(IgtDiscoveryResult disc, out float[] last, out DateTime[] changedAt, out int pick)
