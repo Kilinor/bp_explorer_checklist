@@ -10,10 +10,15 @@ A small Unity checklist/timer for Blue Prince Explorer% runs. Designed to be a s
 Copy the new `Assets/` over your project, then run `sh cleanup_stale_files.sh` from the repo root. Some scripts moved into `Assets/Scripts/Core/` (and two were removed); the old copies must be deleted or Unity reports duplicate types (CS0436) and missing members (CS1061).
 
 ## Using it
-- **Stream** / **Full** switches between the condensed black-background layout and the full layout. Stream is the default.
-- Click a heading to collapse/expand it. "Before the run" collapses itself when the run starts.
+The window is small (340 x 580 by default, resizable); everything scales with its width.
+
+- **Header:** the run time (RTA, the official time) in large type, a status dot, the in-game time (IGT) for reference, steps done with a percentage, a progress bar, and the last split: which step, how long it took (`+3:12`) and when it finished.
+- **List:** every finished step shows its split time, including the boxes on grouped lines. The current step is highlighted and counts its own time live (`+2:42`). A section heading shows `done/total`, then its finishing time in green once complete. Click a heading to collapse it; "Before the run" collapses itself when the run starts.
+- **Controls:** one wide **Start / Pause / Resume** button (green / amber / green), then icon buttons for **Next** (tick the current step), **Reset** (tap twice: it turns red and asks), the **view** toggle and **Settings**.
+- **Stream view** (view toggle) hides finished steps behind an "N completed" line and uses a pure black background for keying in OBS. The controls sit in a strip at the bottom you can crop out.
+- **Settings:** cards for the save file (slot picker, folder), the in-game timer, the start and stop screen watchers (switch, live preview, calibrate) and a danger zone (reset checklist, exit). The X or Esc closes it.
 - Consecutive items with the same `"group"` share a line (`Chess: [ ] Knight [ ] King`). Items with `"count": N` inside a group are counters (`Outer 3/8`).
-- **Ctrl+Q** or Settings > Exit quits (Esc closes Settings).
+- **Ctrl+Q** quits.
 
 ## Timing
 Follows the speedrun.com rules for Blue Prince / Explorer%:

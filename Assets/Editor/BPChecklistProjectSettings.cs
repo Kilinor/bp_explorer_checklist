@@ -13,7 +13,7 @@ namespace BPChecklist.EditorTools
     [InitializeOnLoad]
     public static class BPChecklistProjectSettings
     {
-        const string AppliedKey = "BPChecklist.windowSettingsApplied";
+        const string AppliedKey = "BPChecklist.windowSettingsApplied.v2";   // v2: re-apply once for the smaller window
 
         static BPChecklistProjectSettings()
         {
@@ -37,8 +37,8 @@ namespace BPChecklist.EditorTools
         public static void Apply()
         {
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
-            PlayerSettings.defaultScreenWidth = 380;
-            PlayerSettings.defaultScreenHeight = 640;
+            PlayerSettings.defaultScreenWidth = 340;
+            PlayerSettings.defaultScreenHeight = 580;
             PlayerSettings.resizableWindow = true;
             PlayerSettings.runInBackground = true;
 
@@ -53,7 +53,7 @@ namespace BPChecklist.EditorTools
                     EditorBuildSettings.scenes = scenes.ToArray();
                 }
             }
-            Debug.Log("[BPChecklist] Player settings: windowed, 380x640, resizable, run in background; checklist scene in build.");
+            Debug.Log("[BPChecklist] Player settings: windowed, 340x580, resizable, run in background; checklist scene in build.");
         }
     }
 }

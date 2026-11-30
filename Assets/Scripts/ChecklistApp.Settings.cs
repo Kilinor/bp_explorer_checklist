@@ -6,19 +6,32 @@ using UnityEngine.UI;
 
 namespace BPChecklist
 {
-    // The settings panel: save slot / folder, timer start+stop watchers, reset, exit.
+    // The settings panel: a sticky title bar with a close button, then cards for the save file, the in-game timer,
+    // the two screen watchers, and a danger zone (reset checklist, exit).
     public partial class ChecklistApp
     {
+        class SwitchUi
+        {
+            public Button button;
+            public Image track;
+            public RectTransform knob;
+            public bool on;
+        }
+
         class WatcherUi
         {
             public RegionWatcher w;
             public RawImage img;
             public Text info;
-            public Text toggleLabel;
+            public SwitchUi toggle;
         }
 
+        const float PreviewHeight = 60f;
+
         GameObject settingsGo;
-        Text settingsInfo, defaultResetLabel, igtInfo, igtToggleLabel;
+        Text settingsInfo, igtInfo;
+        SwitchUi igtSwitch;
+        ButtonUi defaultResetBtn;
         bool defaultResetArmed;
         float defaultResetArmedUntil;
         readonly List<WatcherUi> watcherUis = new List<WatcherUi>();
@@ -34,8 +47,8 @@ namespace BPChecklist
             settingsGo = null;
             settingsInfo = null;
             igtInfo = null;
-            igtToggleLabel = null;
-            defaultResetLabel = null;
+            igtSwitch = null;
+            defaultResetBtn = null;
             defaultResetArmed = false;
             watcherUis.Clear();
             if (startWatcher != null) startWatcher.PreviewActive = false;
@@ -49,52 +62,74 @@ namespace BPChecklist
             var overlay = NewRect("Settings", canvasGo.transform);
             settingsGo = overlay.gameObject;
             Stretch(overlay, 0, 0, 0, 0);
-            overlay.gameObject.AddComponent<Image>().color = new Color(0, 0, 0, 0.8f); // dims and blocks clicks behind it
+            overlay.gameObject.AddComponent<Image>().color = BgColor;          // opaque: blocks clicks behind it
 
-            // scrollable panel so it fits the small stream window too
+            // ---- title bar
+            const float barH = 44f;
+            var bar = NewRect("TitleBar", overlay);
+            Place(bar, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, barH));
+            bar.gameObject.AddComponent<Image>().color = PanelColor;
+            var title = NewText("Title", bar, "Settings", 16, TextAnchor.MiddleLeft, TextColor);
+            title.fontStyle = FontStyle.Bold;
+            Place(title.rectTransform, new Vector2(0, 0), new Vector2(1, 1), new Vector2(0, 0.5f), new Vector2(14, 0), new Vector2(-70, 0));
+            var close = NewButton(bar, "", ButtonColor, CloseSettings, 12, UiSprites.Icon.Close);
+            Place(close.button.GetComponent<RectTransform>(), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-8, 0), new Vector2(32, 32));
+
+            // ---- scrolling body
             var scrollRt = NewRect("SettingsScroll", overlay);
             scrollRt.anchorMin = Vector2.zero;
             scrollRt.anchorMax = Vector2.one;
-            scrollRt.offsetMin = new Vector2(10, 10);
-            scrollRt.offsetMax = new Vector2(-10, -10);
+            scrollRt.offsetMin = Vector2.zero;
+            scrollRt.offsetMax = new Vector2(0, -barH);
             var settingsScroll = scrollRt.gameObject.AddComponent<ScrollRect>();
             var vp = NewRect("Viewport", scrollRt);
             Stretch(vp, 0, 0, 0, 0);
             vp.gameObject.AddComponent<RectMask2D>();
-            vp.gameObject.AddComponent<Image>().color = PanelColor;
-            var panel = NewRect("Panel", vp);
-            panel.anchorMin = new Vector2(0, 1);
-            panel.anchorMax = new Vector2(1, 1);
-            panel.pivot = new Vector2(0.5f, 1);
-            panel.anchoredPosition = Vector2.zero;
-            panel.sizeDelta = Vector2.zero;
+            vp.gameObject.AddComponent<Image>().color = new Color(0, 0, 0, 0);
+            var body = NewRect("Body", vp);
+            body.anchorMin = new Vector2(0, 1);
+            body.anchorMax = new Vector2(1, 1);
+            body.pivot = new Vector2(0.5f, 1);
+            body.anchoredPosition = Vector2.zero;
+            body.sizeDelta = Vector2.zero;
             settingsScroll.viewport = vp;
-            settingsScroll.content = panel;
+            settingsScroll.content = body;
             settingsScroll.horizontal = false;
             settingsScroll.vertical = true;
             settingsScroll.movementType = ScrollRect.MovementType.Clamped;
-            settingsScroll.scrollSensitivity = 40f;
+            settingsScroll.scrollSensitivity = 30f;
 
-            var vlg = panel.gameObject.AddComponent<VerticalLayoutGroup>();
-            vlg.padding = new RectOffset(16, 16, 14, 16);
-            vlg.spacing = 8;
+            var vlg = body.gameObject.AddComponent<VerticalLayoutGroup>();
+            vlg.padding = new RectOffset(10, 10, 10, 14);
+            vlg.spacing = 10;
             vlg.childControlWidth = vlg.childControlHeight = true;
             vlg.childForceExpandWidth = true;
             vlg.childForceExpandHeight = false;
-            panel.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            body.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            var title = NewText("Title", panel, "Settings", 26, TextAnchor.MiddleLeft, AccentColor);
-            title.fontStyle = FontStyle.Bold;
+            BuildSaveCard(body);
+            BuildTimerCard(body);
+            BuildWatcherCard(body, "Start watcher", "Start when the step counter appears (Day 1)", "Auto start", startWatcher);
+            BuildWatcherCard(body, "Stop watcher", "Stop when the Explorer Trophy disappears after the click", "Auto stop", stopWatcher);
+            BuildDangerCard(body);
+        }
 
-            // --- save slot
-            NewText("SlotLabel", panel, "Save slot", 20, TextAnchor.MiddleLeft, MutedColor);
-            var slotRow = NewRect("SlotRow", panel);
-            var slotLe = slotRow.gameObject.AddComponent<LayoutElement>();
-            slotLe.minHeight = slotLe.preferredHeight = 44;
-            var slotHlg = slotRow.gameObject.AddComponent<HorizontalLayoutGroup>();
-            slotHlg.spacing = 6;
-            slotHlg.childControlWidth = slotHlg.childControlHeight = true;
-            slotHlg.childForceExpandWidth = slotHlg.childForceExpandHeight = true;
+        // ------------------------------------------------------------------ cards
+
+        void BuildSaveCard(Transform body)
+        {
+            var card = NewCard(body, "Save file");
+
+            // segmented slot picker
+            var seg = NewRect("Slots", card);
+            Fill(seg, BoxColor, 7f);
+            var segLe = seg.gameObject.AddComponent<LayoutElement>();
+            segLe.minHeight = segLe.preferredHeight = 32;
+            var segHlg = seg.gameObject.AddComponent<HorizontalLayoutGroup>();
+            segHlg.padding = new RectOffset(3, 3, 3, 3);
+            segHlg.spacing = 3;
+            segHlg.childControlWidth = segHlg.childControlHeight = true;
+            segHlg.childForceExpandWidth = segHlg.childForceExpandHeight = true;
 
             var slots = new SortedSet<int> { 1, 2, 3, 4, monitor.Slot };
             if (monitor.Latest != null)
@@ -106,29 +141,37 @@ namespace BPChecklist
             foreach (int s in slots)
             {
                 int slot = s;
-                Text slotLabel;
-                Color c = slot == monitor.Slot ? new Color(0.22f, 0.45f, 0.80f) : new Color(0.25f, 0.27f, 0.34f);
-                NewButton(slotRow, "Slot " + slot, c, () => ChooseSlot(slot), out slotLabel, 20);
+                bool selected = slot == monitor.Slot;
+                var b = NewButton(seg, "Slot " + slot, selected ? AccentFillColor : BoxColor, () => ChooseSlot(slot), 12);
+                b.layout.minHeight = 26f;
+                b.label.color = selected ? TextColor : MutedColor;
             }
 
-            settingsInfo = NewText("Info", panel, "", 17, TextAnchor.UpperLeft, MutedColor);
-            settingsInfo.text = SettingsInfoText();
+            settingsInfo = NewText("Info", card, SettingsInfoText(), 11, TextAnchor.UpperLeft, MutedColor);
 
-            // --- save folder
-            NewText("FolderLabel", panel, "Save folder (empty = auto-detect)", 20, TextAnchor.MiddleLeft, MutedColor);
-            var fieldRt = NewRect("FolderField", panel);
-            var fieldBg = fieldRt.gameObject.AddComponent<Image>();
-            fieldBg.color = BoxColor;
-            fieldRt.gameObject.AddComponent<LayoutElement>().minHeight = 40;
+            // folder: input + Apply on one line
+            NewText("FolderLabel", card, "Save folder (empty = auto-detect)", 11, TextAnchor.MiddleLeft, MutedColor);
+            var folderRow = NewRect("FolderRow", card);
+            var frHlg = folderRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            frHlg.spacing = 6;
+            frHlg.childControlWidth = frHlg.childControlHeight = true;
+            frHlg.childForceExpandWidth = false;
+            frHlg.childForceExpandHeight = true;
+            var frLe = folderRow.gameObject.AddComponent<LayoutElement>();
+            frLe.minHeight = frLe.preferredHeight = 32;
+
+            var fieldRt = NewRect("FolderField", folderRow);
+            var fieldBg = Fill(fieldRt, BoxColor, 6f);
+            fieldRt.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
             var input = fieldRt.gameObject.AddComponent<InputField>();
 
-            var inputText = NewText("Text", fieldRt, "", 18, TextAnchor.MiddleLeft, TextColor);
-            Stretch(inputText.rectTransform, 8, 4, 8, 4);
+            var inputText = NewText("Text", fieldRt, "", 11, TextAnchor.MiddleLeft, TextColor);
+            Stretch(inputText.rectTransform, 8, 2, 8, 2);
             inputText.horizontalOverflow = HorizontalWrapMode.Overflow;
             inputText.supportRichText = false;
 
-            var placeholder = NewText("Placeholder", fieldRt, BPSaveReader.FindSaveDirectory() ?? "(auto-detect)", 18, TextAnchor.MiddleLeft, MutedColor);
-            Stretch(placeholder.rectTransform, 8, 4, 8, 4);
+            var placeholder = NewText("Placeholder", fieldRt, BPSaveReader.FindSaveDirectory() ?? "(auto-detect)", 11, TextAnchor.MiddleLeft, MutedColor);
+            Stretch(placeholder.rectTransform, 8, 2, 8, 2);
             placeholder.horizontalOverflow = HorizontalWrapMode.Overflow;
             placeholder.fontStyle = FontStyle.Italic;
 
@@ -138,68 +181,120 @@ namespace BPChecklist
             input.lineType = InputField.LineType.SingleLine;
             input.text = monitor.SaveDirectoryOverride;
 
-            Text lbl;
-            Color blue = new Color(0.22f, 0.34f, 0.58f);
-            AddPanelButton(panel, "Apply folder", blue, () => monitor.SetSaveDirectory(input.text), out lbl);
-            AddPanelButton(panel, "Re-read save now", blue, () => monitor.ForceReload(), out lbl);
+            var apply = NewButton(folderRow, "Apply", AccentFillColor, () => monitor.SetSaveDirectory(input.text), 12);
+            apply.layout.minWidth = 64f;
 
-            // --- true in-game timer (IGT), read from the game's memory
-            NewText("TimerSection", panel, "TIMER", 15, TextAnchor.MiddleLeft, AccentColor).fontStyle = FontStyle.Bold;
-            NewText("IgtLabel", panel, "In-game timer (IGT): starts the timer and keeps it on game time", 20, TextAnchor.MiddleLeft, MutedColor);
-            igtInfo = NewText("IgtInfo", panel, igt.Status, 17, TextAnchor.UpperLeft, MutedColor);
-            AddPanelButton(panel, IgtLabelText(), new Color(0.18f, 0.45f, 0.30f), ToggleIgt, out igtToggleLabel);
-            AddPanelButton(panel, "Search game memory again", blue, () => igt.Rescan(), out lbl);
-
-            // --- timer start / stop (screen watchers)
-            NewText("WatcherSection", panel, "SCREEN WATCHERS", 15, TextAnchor.MiddleLeft, AccentColor).fontStyle = FontStyle.Bold;
-            BuildWatcherSection(panel, "Start the timer when the step counter appears (Day 1)", startWatcher);
-            BuildWatcherSection(panel, "Stop the timer when the Explorer Trophy disappears after the click", stopWatcher);
-
-            // --- housekeeping
-            AddPanelButton(panel, "Reset checklist to default", new Color(0.50f, 0.22f, 0.24f), OnResetDefaultClicked, out defaultResetLabel);
-            AddPanelButton(panel, "Close", new Color(0.25f, 0.27f, 0.34f), CloseSettings, out lbl);
-            AddPanelButton(panel, "Exit app (Ctrl+Q)", new Color(0.50f, 0.22f, 0.24f), QuitApp, out lbl);
+            NewButton(card, "Re-read save now", ButtonColor, () => monitor.ForceReload(), 12);
         }
 
-        void BuildWatcherSection(Transform panel, string title, RegionWatcher w)
+        void BuildTimerCard(Transform body)
         {
-            NewText("WatchLabel", panel, title, 20, TextAnchor.MiddleLeft, MutedColor);
+            var card = NewCard(body, "Timer");
+            NewText("TimingNote", card, "Runs are timed in real time (RTA). The in-game timer (IGT) starts the clock on Day 1 and is shown for reference.",
+                    11, TextAnchor.UpperLeft, MutedColor);
+            igtSwitch = NewSwitch(card, "Read the in-game timer", igt.Enabled, ToggleIgt);
+            igtInfo = NewText("IgtInfo", card, igt.Status, 11, TextAnchor.UpperLeft, MutedColor);
+            NewButton(card, "Search game memory again", ButtonColor, () => igt.Rescan(), 12);
+        }
 
-            var row = NewRect("PreviewRow", panel);
-            var le = row.gameObject.AddComponent<LayoutElement>();
-            le.minHeight = le.preferredHeight = 56;
-            var rt = NewRect("Preview", row);
-            Place(rt, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), Vector2.zero, new Vector2(56, 56));
-            var img = rt.gameObject.AddComponent<RawImage>();
-            img.enabled = false; // until the first capture arrives
+        void BuildWatcherCard(Transform body, string cardTitle, string description, string switchLabel, RegionWatcher w)
+        {
+            var card = NewCard(body, cardTitle);
+            NewText("Desc", card, description, 11, TextAnchor.UpperLeft, MutedColor);
 
             var ui = new WatcherUi { w = w };
-            ui.img = img;
-            ui.info = NewText("WatchInfo", panel, w.Status, 17, TextAnchor.UpperLeft, MutedColor);
+            ui.toggle = NewSwitch(card, switchLabel, w.Enabled, () => ToggleWatcher(ui));
 
-            AddPanelButton(panel, WatcherLabelText(w), new Color(0.18f, 0.45f, 0.30f), () => ToggleWatcher(ui), out ui.toggleLabel);
-            Text calLabel;
-            AddPanelButton(panel, "Calibrate (5s countdown)", new Color(0.22f, 0.34f, 0.58f), () => w.CalibrateIn(5f), out calLabel);
+            // live preview of the watched region, framed
+            var frame = NewRect("PreviewFrame", card);
+            Fill(frame, BoxColor, 6f);
+            var fLe = frame.gameObject.AddComponent<LayoutElement>();
+            fLe.minHeight = fLe.preferredHeight = PreviewHeight + 8;
+            var rt = NewRect("Preview", frame);
+            Place(rt, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(4, 0), new Vector2(PreviewHeight, PreviewHeight));
+            ui.img = rt.gameObject.AddComponent<RawImage>();
+            ui.img.enabled = false; // until the first capture arrives
+
+            ui.info = NewText("WatchInfo", card, w.Status, 11, TextAnchor.UpperLeft, MutedColor);
+            NewButton(card, "Calibrate (5 s countdown)", ButtonColor, () => w.CalibrateIn(5f), 12);
 
             w.PreviewActive = true;
             watcherUis.Add(ui);
         }
 
-        string IgtLabelText()
+        void BuildDangerCard(Transform body)
         {
-            return igt.Enabled ? "IGT: ON (tap to turn off)" : "IGT: OFF (tap to turn on)";
+            var card = NewCard(body, "Danger zone");
+            defaultResetBtn = NewButton(card, "Reset checklist to default", ButtonColor, OnResetDefaultClicked, 12);
+            defaultResetBtn.label.color = BadColor;
+            var exit = NewButton(card, "Exit app  (Ctrl+Q)", ButtonColor, QuitApp, 12);
+            exit.label.color = BadColor;
         }
+
+        // ------------------------------------------------------------------ building blocks
+
+        RectTransform NewCard(Transform parent, string title)
+        {
+            var card = NewRect("Card_" + title, parent);
+            Fill(card, PanelColor, 8f);
+            var vlg = card.gameObject.AddComponent<VerticalLayoutGroup>();
+            vlg.padding = new RectOffset(12, 12, 10, 12);
+            vlg.spacing = 7;
+            vlg.childControlWidth = vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+
+            var t = NewText("CardTitle", card, title.ToUpperInvariant(), 10, TextAnchor.MiddleLeft, AccentColor);
+            t.fontStyle = FontStyle.Bold;
+            return card;
+        }
+
+        // "Label ............ (●○)"   the whole row is the click target
+        SwitchUi NewSwitch(Transform parent, string label, bool on, UnityAction onClick)
+        {
+            var row = NewRect("Switch_" + label, parent);
+            var hit = row.gameObject.AddComponent<Image>();
+            hit.color = new Color(0, 0, 0, 0);
+            var rowLe = row.gameObject.AddComponent<LayoutElement>();
+            rowLe.minHeight = rowLe.preferredHeight = 28;
+
+            var text = NewText("Label", row, label, 13, TextAnchor.MiddleLeft, TextColor);
+            Place(text.rectTransform, new Vector2(0, 0), new Vector2(1, 1), new Vector2(0, 0.5f), Vector2.zero, new Vector2(-50, 0));
+
+            var track = NewRect("Track", row);
+            Place(track, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(1, 0.5f), Vector2.zero, new Vector2(36, 20));
+            var trackImg = Fill(track, TrackColor, 10f);
+            trackImg.raycastTarget = false;
+
+            var knob = NewRect("Knob", track);
+            Place(knob, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(3, 0), new Vector2(14, 14));
+            Fill(knob, TextColor, 7f).raycastTarget = false;
+
+            var sw = new SwitchUi { track = trackImg, knob = knob };
+            sw.button = row.gameObject.AddComponent<Button>();
+            sw.button.transition = Selectable.Transition.None;
+            sw.button.navigation = new Navigation { mode = Navigation.Mode.None };
+            sw.button.targetGraphic = hit;
+            sw.button.onClick.AddListener(onClick);
+            SetSwitch(sw, on);
+            return sw;
+        }
+
+        static void SetSwitch(SwitchUi sw, bool on)
+        {
+            if (sw == null) return;
+            sw.on = on;
+            sw.track.color = on ? DoneColor : TrackColor;
+            sw.knob.anchoredPosition = new Vector2(on ? 19f : 3f, 0f);
+        }
+
+        // ------------------------------------------------------------------ actions
 
         void ToggleIgt()
         {
             igt.SetEnabled(!igt.Enabled);
             if (igt.Enabled && !running && progress.elapsed < 0.01f) igt.Arm();
-            if (igtToggleLabel != null) igtToggleLabel.text = IgtLabelText();
-        }
-
-        string WatcherLabelText(RegionWatcher w)
-        {
-            return w.Enabled ? "Auto: ON (tap to turn off)" : "Auto: OFF (tap to turn on)";
+            SetSwitch(igtSwitch, igt.Enabled);
         }
 
         void ToggleWatcher(WatcherUi ui)
@@ -211,14 +306,7 @@ namespace BPChecklist
                 if (ui.w == startWatcher) { if (!running && progress.elapsed < 0.01f) ui.w.Arm(); }
                 else if (running) ui.w.Arm();
             }
-            ui.toggleLabel.text = WatcherLabelText(ui.w);
-        }
-
-        Button AddPanelButton(Transform parent, string label, Color color, UnityAction onClick, out Text labelText)
-        {
-            var btn = NewButton(parent, label, color, onClick, out labelText, 19);
-            btn.gameObject.AddComponent<LayoutElement>().minHeight = 40;
-            return btn;
+            SetSwitch(ui.toggle, ui.w.Enabled);
         }
 
         void ChooseSlot(int slot)
@@ -226,7 +314,7 @@ namespace BPChecklist
             if (slot == monitor.Slot) return;
             monitor.SetSlot(slot);
             CloseSettings();
-            OpenSettings(); // redraw so the highlighted slot updates
+            OpenSettings(); // redraw so the selected slot updates
         }
 
         string SettingsInfoText()
@@ -252,15 +340,17 @@ namespace BPChecklist
                 {
                     if (ui.img.texture != ui.w.Preview) ui.img.texture = ui.w.Preview;
                     ui.img.enabled = true;
-                    float s = 56f / Mathf.Max(1, ui.w.RegionHeight);
-                    ui.img.rectTransform.sizeDelta = new Vector2(ui.w.RegionWidth * s, 56f);
+                    float s = PreviewHeight / Mathf.Max(1, ui.w.RegionHeight);
+                    ui.img.rectTransform.sizeDelta = new Vector2(ui.w.RegionWidth * s, PreviewHeight);
                 }
             }
 
-            if (defaultResetArmed && defaultResetLabel != null && Time.unscaledTime > defaultResetArmedUntil)
+            if (defaultResetArmed && defaultResetBtn != null && Time.unscaledTime > defaultResetArmedUntil)
             {
                 defaultResetArmed = false;
-                defaultResetLabel.text = "Reset checklist to default";
+                defaultResetBtn.label.text = "Reset checklist to default";
+                defaultResetBtn.label.color = BadColor;
+                SetFill(defaultResetBtn, ButtonColor);
             }
         }
 
@@ -270,7 +360,9 @@ namespace BPChecklist
             {
                 defaultResetArmed = true;
                 defaultResetArmedUntil = Time.unscaledTime + 3f;
-                defaultResetLabel.text = "Tap again: clears progress + timer";
+                defaultResetBtn.label.text = "Tap again: clears progress + timer";
+                defaultResetBtn.label.color = TextColor;
+                SetFill(defaultResetBtn, DangerColor);
                 return;
             }
             CloseSettings();
@@ -291,6 +383,7 @@ namespace BPChecklist
             }
 
             running = false;
+            rtaClock = null;
             order.Clear();
             states.Clear();
             triggers.Clear();

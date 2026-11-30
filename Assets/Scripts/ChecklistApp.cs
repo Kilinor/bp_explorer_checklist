@@ -20,8 +20,8 @@ namespace BPChecklist
         const string DefinitionFile = "checklist.json";
         const string ProgressFile = "progress.json";
         const string CompactPref = "bp_compact";
-        const string WindowInitPref = "bp_window_init";
-        const float FontScale = 0.85f; // all text sizes below are multiplied by this
+        const string WindowInitPref = "bp_window_init_v2";   // v2: the smaller redesigned window
+        const float FontScale = 1f;    // text sizes are in canvas units at the 360-wide reference
 
         static readonly Color BgColor      = new Color(0.06f, 0.07f, 0.10f);
         static readonly Color PanelColor   = new Color(0.10f, 0.12f, 0.17f);
@@ -37,6 +37,13 @@ namespace BPChecklist
         static readonly Color TrackColor   = new Color(0.12f, 0.15f, 0.21f);
         static readonly Color WarnColor    = new Color(1.00f, 0.75f, 0.41f);
         static readonly Color BadColor     = new Color(1.00f, 0.48f, 0.48f);
+        static readonly Color ButtonColor  = new Color(0.17f, 0.20f, 0.27f);   // secondary buttons
+        static readonly Color GoColor      = new Color(0.20f, 0.56f, 0.38f);   // Start / Resume
+        static readonly Color PauseColor   = new Color(0.95f, 0.72f, 0.36f);   // Pause
+        static readonly Color DangerColor  = new Color(0.78f, 0.27f, 0.30f);   // armed Reset
+        static readonly Color AccentFillColor = new Color(0.24f, 0.43f, 0.75f); // selected / primary in Settings
+        static readonly Color DoneRowColor = new Color(0.09f, 0.11f, 0.15f);   // finished rows recede
+        static readonly Color InkOnLight   = new Color(0.10f, 0.08f, 0.04f);   // text on the amber Pause button
 
         class RowView
         {
@@ -46,13 +53,16 @@ namespace BPChecklist
             public RectTransform rect;
             public Image edge;
             public string baseText;
+            public string name;      // plain step name for the "last split" line
             public bool grouped;     // lives inside a group line, so the group controls its visibility
             public int counterMax;   // > 0: counter item ("Outer 3/8")
         }
 
         class SectionView
         {
-            public Text header;
+            public GameObject headerGo;
+            public Text headerTitle, headerRight;
+            public Image chevron;
             public Text summary;
             public string title;
             public bool collapsed;
@@ -80,13 +90,17 @@ namespace BPChecklist
         // layout
         bool compact;
         GameObject canvasGo;
-        int HeaderH { get { return compact ? 96 : 180; } }
-        int FooterH { get { return compact ? 48 : 0; } }
+        int HeaderH { get { return 108; } }   // same compact header in both views
+        int FooterH { get { return 50; } }
 
         Font font;
         RectTransform content, viewport, barFill;
         ScrollRect scroll;
-        Text timerText, igtText, progressText, percentText, statusText, statusDot, startLabel, resetLabel;
+        Text timerText, igtText, progressText, statusText, lastSplitName, lastSplitTime;
+        Image statusDot;
+        ButtonUi startBtn, resetBtn, viewBtn;
+        string currentId;          // first unfinished step; its split column counts the segment live
+        float segmentStart;        // run time of the latest split
         System.Diagnostics.Stopwatch rtaClock;   // running segment of the real-time clock (null while stopped/paused)
 
         // run state
@@ -100,8 +114,6 @@ namespace BPChecklist
         readonly Dictionary<string, string> triggers = new Dictionary<string, string>();
         readonly HashSet<string> autoSuppressed = new HashSet<string>(); // items the user manually unchecked
         System.DateTime ignoreSavesBeforeUtc = System.DateTime.MinValue;
-        Text autoText;
-        string lastAutoStatus;
 
         // timer start/stop
         RegionWatcher startWatcher;   // steps icon appears (Day 1)  -> start
@@ -176,6 +188,7 @@ namespace BPChecklist
                 }
                 else progress.elapsed += Time.unscaledDeltaTime;
                 UpdateTimerText();
+                UpdateLiveSegment();
                 if (Time.unscaledTime > nextSave)
                 {
                     Save();
@@ -183,18 +196,12 @@ namespace BPChecklist
                 }
             }
 
-            if (monitor != null && autoText != null && monitor.Status != lastAutoStatus)
-            {
-                lastAutoStatus = monitor.Status;
-                autoText.text = lastAutoStatus;
-            }
-
             RefreshSettingsLive();
 
             if (resetArmed && Time.unscaledTime > resetArmedUntil)
             {
                 resetArmed = false;
-                resetLabel.text = "Reset";
+                SetResetArmed(false);
             }
 
             UpdateStatusLine();
@@ -214,7 +221,7 @@ namespace BPChecklist
             if (!PlayerPrefs.HasKey(WindowInitPref))
             {
                 PlayerPrefs.SetInt(WindowInitPref, 1);
-                Screen.SetResolution(380, 640, FullScreenMode.Windowed);
+                Screen.SetResolution(340, 580, FullScreenMode.Windowed);
             }
 #endif
         }
@@ -405,12 +412,12 @@ namespace BPChecklist
             {
                 resetArmed = true;
                 resetArmedUntil = Time.unscaledTime + 3f;
-                resetLabel.text = "Sure?";
+                SetResetArmed(true);
                 return;
             }
 
             resetArmed = false;
-            resetLabel.text = "Reset";
+            SetResetArmed(false);
             ignoreSavesBeforeUtc = System.DateTime.UtcNow; // don't re-apply the previous run's save
             autoSuppressed.Clear();
             startWatcher.Arm();                             // wait for the next steps-icon appearance
@@ -545,30 +552,47 @@ namespace BPChecklist
 
         void RefreshAll()
         {
-            string current = FirstUndone();
-            string lastDone = null;
+            currentId = FirstUndone();
+
+            // latest split = the finished step with the highest time; the one before it gives the segment length
+            string lastDone = null, lastSplitId = null;
+            float lastT = -1f, prevT = 0f;
             int done = 0;
-            foreach (var id in order) if (states[id].done) { done++; lastDone = id; }
+            foreach (var id in order)
+            {
+                var st = states[id];
+                if (!st.done) continue;
+                done++;
+                lastDone = id;
+                if (st.time >= lastT) { prevT = lastT < 0f ? 0f : lastT; lastT = st.time; lastSplitId = id; }
+                else if (st.time > prevT) prevT = st.time;
+            }
+            segmentStart = lastT < 0f ? 0f : lastT;
 
             foreach (var id in order)
             {
                 var rv = rows[id];
                 var st = states[id];
-                bool isCurrent = id == current;
+                bool isCurrent = id == currentId;
 
                 // stream view: hide finished rows, but keep the most recent one so it can still be unchecked
                 if (!rv.grouped) rv.rect.gameObject.SetActive(!compact || !st.done || id == lastDone);
 
                 string label = rv.counterMax > 0 ? rv.baseText + "  " + st.count + "/" + rv.counterMax : rv.baseText;
-                if (compact && isCurrent && !st.done)
-                    label += "\n<size=9><color=#97A3B6>current objective</color></size>";
+                if (rv.grouped && st.done)
+                    label += " <size=10><color=#8A93A6>" + FormatTime(st.time, false) + "</color></size>";
                 rv.label.text = label;
                 rv.label.color = st.done ? MutedColor : TextColor;
-                if (rv.split != null) rv.split.text = st.done ? FormatTime(st.time, false) : "";
-                if (rv.edge != null) rv.edge.gameObject.SetActive(compact && isCurrent && !st.done);
+
+                if (rv.split != null)
+                {
+                    rv.split.text = st.done ? FormatTime(st.time, false) : "";   // the current row is filled live
+                    rv.split.color = st.done ? MutedColor : AccentColor;
+                }
+                if (rv.edge != null) rv.edge.gameObject.SetActive(isCurrent && !st.done);
 
                 var c = rv.toggle.colors;
-                Color baseCol = isCurrent ? CurrentColor : (st.done && compact ? new Color(0.08f, 0.10f, 0.14f) : RowColor);
+                Color baseCol = isCurrent ? CurrentColor : (st.done ? DoneRowColor : RowColor);
                 c.normalColor = baseCol;
                 c.selectedColor = baseCol;
                 c.disabledColor = baseCol;
@@ -590,19 +614,25 @@ namespace BPChecklist
             foreach (var sv in sections)
             {
                 int d = 0, visibleDone = 0;
+                float sectionEnd = 0f;
                 bool anyVisible = false;
                 foreach (var id in sv.ids)
                 {
-                    if (states[id].done) d++;
+                    var st = states[id];
+                    if (st.done) { d++; if (st.time > sectionEnd) sectionEnd = st.time; }
                     if (rows[id].rect.gameObject.activeInHierarchy)
                     {
                         anyVisible = true;
-                        if (states[id].done) visibleDone++;
+                        if (st.done) visibleDone++;
                     }
                 }
                 int hiddenDone = d - visibleDone;
-                sv.header.text = (sv.collapsed ? "+ " : "- ") + sv.title + "   " + d + "/" + sv.ids.Count;
-                sv.header.gameObject.SetActive(!compact || anyVisible || hiddenDone > 0);
+                bool complete = sv.ids.Count > 0 && d == sv.ids.Count;
+
+                sv.chevron.sprite = UiSprites.Get(sv.collapsed ? UiSprites.Icon.ChevronRight : UiSprites.Icon.ChevronDown);
+                sv.headerRight.text = complete ? FormatTime(sectionEnd, false) : d + "/" + sv.ids.Count;   // finished: when
+                sv.headerRight.color = complete ? DoneColor : MutedColor;
+                sv.headerGo.SetActive(!compact || anyVisible || hiddenDone > 0);
 
                 if (sv.summary != null)
                 {
@@ -611,16 +641,38 @@ namespace BPChecklist
                 }
 
                 if (sv.collapsed)
-                    foreach (var b in sv.blocks) b.SetActive(false);
+                    foreach (var blk in sv.blocks) blk.SetActive(false);
             }
 
+            // header: progress and the last split
             int total = order.Count;
             float frac = total > 0 ? (float)done / total : 0f;
-            int pct = Mathf.RoundToInt(frac * 100f);
-            progressText.text = compact ? done + "/" + total : done + " / " + total + " steps";
-            if (percentText != null) percentText.text = pct + "%";
+            progressText.text = done + "/" + total + "  \u00b7  " + Mathf.RoundToInt(frac * 100f) + "%";
             barFill.anchorMax = new Vector2(frac, 1);
+
+            if (lastSplitId != null)
+            {
+                lastSplitName.text = "<color=#8A93A6>LAST</color>  " + rows[lastSplitId].name;
+                lastSplitTime.text = "<color=#8A93A6>+" + FormatTime(lastT - prevT, false) + "</color>  " + FormatTime(lastT, false);
+            }
+            else
+            {
+                lastSplitName.text = currentId != null ? "<color=#8A93A6>NEXT</color>  " + rows[currentId].name : "";
+                lastSplitTime.text = "";
+            }
+
+            UpdateLiveSegment();
             if (compact && content != null) content.anchoredPosition = Vector2.zero;
+        }
+
+        // the current step's split column shows how long it has been going ("+1:23")
+        void UpdateLiveSegment()
+        {
+            RowView rv;
+            if (currentId == null || !rows.TryGetValue(currentId, out rv) || rv.split == null) return;
+            bool show = running || RunTime > 0.01f;
+            string text = show ? "+" + FormatTime(Mathf.Max(0f, RunTime - segmentStart), false) : "";
+            if (rv.split.text != text) rv.split.text = text;
         }
 
         // speedrun.com times Blue Prince in real time (RTA), so the big timer and the splits are RTA.
@@ -632,9 +684,10 @@ namespace BPChecklist
 
             if (igtText != null)
             {
-                bool showIgt = igtDriven || (igt != null && igt.Enabled && igt.Active);
-                igtText.text = showIgt ? "IGT " + FormatTime(progress.elapsed, true) : "";
-                igtText.color = igtDriven && igt != null && igt.Active ? AccentColor : MutedColor;
+                bool igtLive = igt != null && igt.Enabled && igt.Active;
+                bool showIgt = igtDriven || igtLive;
+                igtText.text = showIgt ? "IGT " + FormatTime(progress.elapsed, true) : "IGT  --";
+                igtText.color = igtDriven && igtLive ? AccentColor : MutedColor;
             }
         }
 
@@ -678,11 +731,6 @@ namespace BPChecklist
 
             if (label != statusText.text) statusText.text = label;
             if (statusDot != null) statusDot.color = color;
-        }
-
-        void UpdateStartLabel()
-        {
-            startLabel.text = running ? "Pause" : (progress.elapsed > 0.01f ? "Resume" : "Start");
         }
 
         static string FormatTime(float t, bool centis)
