@@ -35,6 +35,12 @@ namespace BPChecklist
             public int y = 16;
             public int width = 220;
             public int height = 110;
+            // box as fractions of the game window (0..1); when set, it replaces x/y/width/height and works at any resolution
+            public float relX, relY, relW, relH;
+            // > 0: compare only the reference's bright pixels (e.g. the letters of a title), so whatever is behind them
+            // - the room, which changes every run - is ignored. The score is the share of those pixels still bright.
+            public int maskBright = 0;
+            public int liveBright = 185;        // a masked pixel counts as still showing when the live frame is this bright
             public float threshold = 0.6f;      // 0..1 similarity needed to count as "picture visible"
             public float sampleSeconds = 0.1f;
             public int confirmSamples = 3;      // consecutive samples needed before firing
@@ -50,8 +56,32 @@ namespace BPChecklist
         public float Score { get; private set; }
         public string Status { get; private set; }
         public Texture2D Preview { get; private set; }
-        public int RegionWidth { get { return settings != null ? settings.width : 0; } }
-        public int RegionHeight { get { return settings != null ? settings.height : 0; } }
+        public int RegionWidth { get { return lastW > 0 ? lastW : settings != null ? settings.width : 0; } }
+        public int RegionHeight { get { return lastH > 0 ? lastH : settings != null ? settings.height : 0; } }
+        public bool UsingBuiltInReference { get; private set; }
+
+        int lastW, lastH;   // size of the last capture
+        int[] mask;         // reference pixel indices compared in mask mode (null = whole box, normalised correlation)
+
+        // the letters: reference pixels at least maskBright whose 8 neighbours are too (drops soft, anti-aliased edges)
+        void BuildMask()
+        {
+            mask = null;
+            if (settings == null || settings.maskBright <= 0 || refGray == null) return;
+            var list = new System.Collections.Generic.List<int>();
+            for (int y = 1; y < refH - 1; y++)
+            {
+                for (int x = 1; x < refW - 1; x++)
+                {
+                    bool all = true;
+                    for (int dy = -1; dy <= 1 && all; dy++)
+                        for (int dx = -1; dx <= 1 && all; dx++)
+                            if (refGray[(y + dy) * refW + x + dx] < settings.maskBright) all = false;
+                    if (all) list.Add(y * refW + x);
+                }
+            }
+            if (list.Count >= 50) mask = list.ToArray();
+        }
 
         /// <summary>How long ago the first matching/non-matching sample was, when the event fires.</summary>
         public float LeadSeconds { get { return settings == null ? 0f : Mathf.Max(0, settings.confirmSamples - 1) * settings.sampleSeconds; } }
@@ -108,6 +138,140 @@ namespace BPChecklist
             CloseCapture();
         }
 
+        /// <summary>
+        /// Switch to a box given as fractions of the game window, but only if the settings are still the old pixel
+        /// defaults (x, y, width, height as passed to Initialize) - never over a box the user changed.
+        /// </summary>
+        public void UseRelativeRegionIfUnchanged(int oldX, int oldY, int oldW, int oldH,
+                                                 float relX, float relY, float relW, float relH, float threshold, int maskBright)
+        {
+            if (settings == null || settings.relW > 0f) return;
+            if (settings.x != oldX || settings.y != oldY || settings.width != oldW || settings.height != oldH) return;
+            settings.relX = relX; settings.relY = relY; settings.relW = relW; settings.relH = relH;
+            settings.threshold = threshold;
+            settings.maskBright = maskBright;
+            SaveSettings();
+
+            // an old whole-box reference doesn't fit the new box
+            refGray = null; mask = null;
+            try { File.Delete(Path.Combine(dataDir, WatchName + "_ref.bin")); } catch (Exception) { }
+            Status = WatchName + ": now watching a box at " + relX.ToString("0.###") + "," + relY.ToString("0.###")
+                   + " (" + relW.ToString("0.###") + " x " + relH.ToString("0.###") + " of the window)";
+        }
+
+        /// <summary>Until the user calibrates, compare against a reference picture shipped in Resources (PNG bytes as a TextAsset).</summary>
+        public void UseBuiltInReferenceIfNone(string resourceName)
+        {
+            if (HasReference) return;
+            var asset = Resources.Load<TextAsset>(resourceName);
+            if (asset == null) return;
+            float[] g; int w, h;
+            if (!DecodeGray(asset.bytes, out g, out w, out h)) return;
+            refGray = g; refW = w; refH = h;
+            UsingBuiltInReference = true;
+            BuildMask();
+        }
+
+        /// <summary>
+        /// Calibrate from a screenshot of the whole game window (any resolution): the watched box is cut out of it.
+        /// Needs a box in fractions of the window.
+        /// </summary>
+        public bool CalibrateFromScreenshot(string path, out string message)
+        {
+            message = null;
+            if (settings.relW <= 0f || settings.relH <= 0f) { message = "the box must be set as fractions of the window (relX/relY/relW/relH)"; return false; }
+            if (!File.Exists(path)) { message = "put a screenshot of the game window at " + path; return false; }
+
+            float[] full; int fw, fh;
+            if (!DecodeGray(File.ReadAllBytes(path), out full, out fw, out fh)) { message = "could not read " + Path.GetFileName(path); return false; }
+
+            int x0 = Mathf.Clamp(Mathf.RoundToInt(settings.relX * fw), 0, fw - 1);
+            int y0 = Mathf.Clamp(Mathf.RoundToInt(settings.relY * fh), 0, fh - 1);
+            int w = Mathf.Clamp(Mathf.RoundToInt(settings.relW * fw), 8, fw - x0);
+            int h = Mathf.Clamp(Mathf.RoundToInt(settings.relH * fh), 8, fh - y0);
+            var g = new float[w * h];
+            for (int y = 0; y < h; y++)
+                Array.Copy(full, (y0 + y) * fw + x0, g, y * w, w);
+
+            refGray = g; refW = w; refH = h;
+            UsingBuiltInReference = false;
+            BuildMask();
+            SaveReference();
+            Arm();
+            message = "calibrated from " + Path.GetFileName(path) + " (" + w + " x " + h + " box of a " + fw + " x " + fh + " screenshot)";
+            Status = message;
+            return true;
+        }
+
+        // PNG/JPG bytes -> greyscale, top row first (textures are stored bottom row first)
+        static bool DecodeGray(byte[] bytes, out float[] gray, out int w, out int h)
+        {
+            gray = null; w = h = 0;
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            try
+            {
+                if (!tex.LoadImage(bytes)) return false;
+                w = tex.width; h = tex.height;
+                var px = tex.GetPixels32();
+                gray = new float[w * h];
+                for (int y = 0; y < h; y++)
+                {
+                    int src = (h - 1 - y) * w, dst = y * w;
+                    for (int x = 0; x < w; x++)
+                    {
+                        var c = px[src + x];
+                        gray[dst + x] = 0.114f * c.b + 0.587f * c.g + 0.299f * c.r;
+                    }
+                }
+                return true;
+            }
+            catch (Exception) { return false; }
+            finally { Destroy(tex); }
+        }
+
+        // where the box is on screen, for a game window whose client area starts at (ox, oy) and is cw x ch
+        void Region(int ox, int oy, int cw, int ch, out int rx, out int ry, out int w, out int h)
+        {
+            if (settings.relW > 0f && settings.relH > 0f)
+            {
+                rx = ox + Mathf.RoundToInt(settings.relX * cw);
+                ry = oy + Mathf.RoundToInt(settings.relY * ch);
+                w = Mathf.Max(8, Mathf.RoundToInt(settings.relW * cw));
+                h = Mathf.Max(8, Mathf.RoundToInt(settings.relH * ch));
+            }
+            else
+            {
+                if (settings.anchorCenter) { ox += cw / 2; oy += ch / 2; }
+                rx = ox + settings.x;
+                ry = oy + settings.y;
+                w = Mathf.Max(8, settings.width);
+                h = Mathf.Max(8, settings.height);
+            }
+            lastW = w; lastH = h;
+        }
+
+        // bilinear resize, so a reference taken at one window size still matches at another
+        static float[] Resample(float[] src, int sw, int sh, int dw, int dh)
+        {
+            var dst = new float[dw * dh];
+            for (int y = 0; y < dh; y++)
+            {
+                float fy = Mathf.Clamp((y + 0.5f) * sh / dh - 0.5f, 0f, sh - 1);
+                int y0 = (int)fy, y1 = Mathf.Min(y0 + 1, sh - 1);
+                float ty = fy - y0;
+                for (int x = 0; x < dw; x++)
+                {
+                    float fx = Mathf.Clamp((x + 0.5f) * sw / dw - 0.5f, 0f, sw - 1);
+                    int x0 = (int)fx, x1 = Mathf.Min(x0 + 1, sw - 1);
+                    float tx = fx - x0;
+                    float top = src[y0 * sw + x0] * (1 - tx) + src[y0 * sw + x1] * tx;
+                    float bottom = src[y1 * sw + x0] * (1 - tx) + src[y1 * sw + x1] * tx;
+                    dst[y * dw + x] = top * (1 - ty) + bottom * ty;
+                }
+            }
+            return dst;
+        }
+
         // ------------------------------------------------------------------ main loop
 
         void Update()
@@ -155,14 +319,28 @@ namespace BPChecklist
                 Status = "not calibrated - press Calibrate with the picture visible";
                 return;
             }
+
+            float[] live = ToGray(bgra, w, h);
             if (refW != w || refH != h)
             {
-                Score = 0f;
-                Status = "region size changed - calibrate again";
-                return;
+                // a different window size: fine as long as the box has the same shape
+                float aspectLive = (float)w / h, aspectRef = (float)refW / refH;
+                if (Mathf.Abs(aspectLive - aspectRef) / aspectRef > 0.1f)
+                {
+                    Score = 0f;
+                    Status = "box shape changed (" + w + "x" + h + " vs reference " + refW + "x" + refH + ") - calibrate again";
+                    return;
+                }
+                live = Resample(live, w, h, refW, refH);
             }
 
-            Score = Ncc(ToGray(bgra, w, h), refGray);
+            if (mask != null)
+            {
+                int on = 0;
+                foreach (int i in mask) if (live[i] >= settings.liveBright) on++;
+                Score = (float)on / mask.Length;
+            }
+            else Score = Ncc(live, refGray);
             bool present = Score >= settings.threshold;
 
             if (armed && settings.enabled)
@@ -196,6 +374,8 @@ namespace BPChecklist
             else state = stage == 1 ? "seen, waiting for it to disappear" : "waiting to see it";
 
             Status = state + string.Format("  |  match {0:0.00} (needs {1:0.00})", Score, settings.threshold)
+                   + (UsingBuiltInReference ? "  |  built-in reference" : "")
+                   + (mask != null ? "  |  letters only (" + mask.Length + " px)" : "")
                    + (windowFound ? "" : "  |  game window not found, using screen");
         }
 
@@ -217,6 +397,8 @@ namespace BPChecklist
 
             refGray = ToGray(bgra, w, h);
             refW = w; refH = h;
+            UsingBuiltInReference = false;
+            BuildMask();
             UpdatePreview(bgra, w, h);
             SaveReference();
             Arm();
@@ -306,7 +488,18 @@ namespace BPChecklist
                     for (int i = 0; i < refGray.Length; i++)
                         bw.Write((byte)Mathf.Clamp(Mathf.RoundToInt(refGray[i]), 0, 255));
                 }
-                File.WriteAllBytes(Path.Combine(dataDir, WatchName + "_ref.png"), Preview.EncodeToPNG());
+                var tex = new Texture2D(refW, refH, TextureFormat.RGBA32, false);
+                var px = new Color32[refW * refH];
+                for (int y = 0; y < refH; y++)
+                    for (int x = 0; x < refW; x++)
+                    {
+                        byte v = (byte)Mathf.Clamp(Mathf.RoundToInt(refGray[y * refW + x]), 0, 255);
+                        px[(refH - 1 - y) * refW + x] = new Color32(v, v, v, 255);   // textures are bottom row first
+                    }
+                tex.SetPixels32(px);
+                tex.Apply(false);
+                File.WriteAllBytes(Path.Combine(dataDir, WatchName + "_ref.png"), tex.EncodeToPNG());
+                Destroy(tex);
             }
             catch (Exception e) { Debug.LogWarning("[BPChecklist] Could not save calibration: " + e.Message); }
         }
@@ -324,6 +517,7 @@ namespace BPChecklist
                     for (int i = 0; i < g.Length; i++) g[i] = br.ReadByte();
                     refGray = g; refW = w; refH = h;
                 }
+                BuildMask();
             }
             catch (Exception e) { Debug.LogWarning("[BPChecklist] Could not read reference: " + e.Message); refGray = null; }
         }
@@ -363,8 +557,6 @@ namespace BPChecklist
 
         bool Capture(out byte[] bgra, out int w, out int h)
         {
-            w = Mathf.Max(8, settings.width);
-            h = Mathf.Max(8, settings.height);
             bgra = null;
 
             int ox = 0, oy = 0;
@@ -382,7 +574,8 @@ namespace BPChecklist
                     windowFound = true;
                 }
             }
-            if (settings.anchorCenter) { ox += cw / 2; oy += ch / 2; }
+            int rx, ry;
+            Region(ox, oy, cw, ch, out rx, out ry, out w, out h);
 
             IntPtr screenDc = GetDC(IntPtr.Zero);
             if (screenDc == IntPtr.Zero) return false;
@@ -390,7 +583,7 @@ namespace BPChecklist
             IntPtr bmp = CreateCompatibleBitmap(screenDc, w, h);
             IntPtr old = SelectObject(memDc, bmp);
 
-            bool ok = BitBlt(memDc, 0, 0, w, h, screenDc, ox + settings.x, oy + settings.y, SRCCOPY);
+            bool ok = BitBlt(memDc, 0, 0, w, h, screenDc, rx, ry, SRCCOPY);
             SelectObject(memDc, old); // the bitmap must not be selected into a DC for GetDIBits
 
             if (ok)
@@ -501,8 +694,7 @@ namespace BPChecklist
 
         bool Capture(out byte[] bgra, out int w, out int h)
         {
-            w = Mathf.Max(8, settings.width);
-            h = Mathf.Max(8, settings.height);
+            w = h = 8;
             bgra = null;
             windowFound = false;
 
@@ -539,9 +731,8 @@ namespace BPChecklist
                     }
                     else cachedWin = IntPtr.Zero;
                 }
-                if (settings.anchorCenter) { ox += cw / 2; oy += ch / 2; }
-
-                int rx = ox + settings.x, ry = oy + settings.y;
+                int rx, ry;
+                Region(ox, oy, cw, ch, out rx, out ry, out w, out h);
 
                 // XGetImage raises BadMatch when the rectangle leaves the screen, so check first.
                 XWindowAttributes rootAttrs;

@@ -155,6 +155,10 @@ namespace BPChecklist
             // ... and stops the frame the Explorer Trophy disappears after being clicked.
             stopWatcher = gameObject.AddComponent<RegionWatcher>();
             stopWatcher.Initialize("stop", WatchMode.Disappear, -150, -150, 300, 300, true, 0.033f, 2);
+            // watch only the letters of the "THE EXPLORER'S TROPHY" title (the room behind changes every run);
+            // until calibrated, compare with a reference that ships with the app
+            stopWatcher.UseRelativeRegionIfUnchanged(-150, -150, 300, 300, 0.477f, 0.329f, 0.288f, 0.232f, 0.85f, 225);
+            stopWatcher.UseBuiltInReferenceIfNone("stop_ref_default");
             stopWatcher.Triggered += OnTrophyGone;
             stopWatcher.Disarm(); // armed once a run starts
 

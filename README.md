@@ -36,6 +36,9 @@ Follows the speedrun.com rules for Blue Prince / Explorer%:
 3. Linux/Proton: reading another process needs `sudo sysctl kernel.yama.ptrace_scope=0` (or run both as the same user with that allowed).
 4. If the log shows candidates but the number is wrong, adjust `timerOffset` in `igt.json`.
 
+### Stop watcher
+**Stop: screen watcher** on the "THE EXPLORER'S TROPHY" title of the award screen. It compares only the letters (a mask of the reference's bright pixels), never the room behind, which changes every run; the score is the share of letter pixels still bright (about 1.0 while the title shows, near 0 once it's gone; threshold 0.85). The box is set in fractions of the game window, so it works at any resolution with the same aspect ratio. A reference ships with the app; to make your own, save a screenshot of the whole game window showing the title as `stop_screenshot.png` in the data folder and press **Use screenshot** in Settings, or Calibrate live.
+
 ## Input
 Keyboard shortcuts work with either input backend. To move off the legacy Input Manager: install the *Input System* package, then Edit > Project Settings > Player > Other Settings > Active Input Handling = *Input System Package (New)*.
 

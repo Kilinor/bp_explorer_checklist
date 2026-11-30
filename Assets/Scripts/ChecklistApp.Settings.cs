@@ -219,6 +219,18 @@ namespace BPChecklist
 
             ui.info = NewText("WatchInfo", card, w.Status, 11, TextAnchor.UpperLeft, MutedColor);
             NewButton(card, "Calibrate (5 s countdown)", ButtonColor, () => w.CalibrateIn(5f), 12);
+            if (w == stopWatcher)
+            {
+                // the trophy is only on screen at the end of a run, so a screenshot of it can stand in
+                NewText("ShotHint", card, "Or save a screenshot of the whole game window showing the trophy title as "
+                        + "stop_screenshot.png in the data folder, then:", 11, TextAnchor.UpperLeft, MutedColor);
+                NewButton(card, "Use screenshot", ButtonColor, () =>
+                {
+                    string msg;
+                    w.CalibrateFromScreenshot(Path.Combine(Application.persistentDataPath, "stop_screenshot.png"), out msg);
+                    if (ui.info != null) ui.info.text = msg;
+                }, 12);
+            }
 
             w.PreviewActive = true;
             watcherUis.Add(ui);
