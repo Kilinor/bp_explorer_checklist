@@ -185,7 +185,7 @@ namespace BPChecklist
                             disc = IgtDiscovery.Discover(mem, opt, Log, cancelled);
                             if (cancelled()) break;
 
-                            if (!disc.ClassFound || disc.ClassStructs.Count == 0)
+                            if (!disc.ClassFound)
                             {
                                 Log("class not found yet; retrying in " + (settings.rescanSeconds * 2) + " s");
                                 SetStatus("IGT: " + settings.className + " not found yet (is the game past the title screen?)");
@@ -202,7 +202,7 @@ namespace BPChecklist
                             // no active StatsLogger yet: its vtable and objects appear when a run starts, so look for
                             // new vtables, then for objects and the static link (only logged when the result changes)
                             var lines = new List<string>();
-                            IgtDiscovery.RefreshVTables(mem, disc, lines.Add, cancelled);
+                            IgtDiscovery.RefreshVTables(mem, opt, disc, lines.Add, cancelled);
                             IgtDiscovery.FindInstances(mem, opt, disc, lines.Add, cancelled);
                             string key = disc.VTables.Count + "/" + disc.Instances.Count + "/" + disc.ChainPointer;
                             if (key != lastRescanKey || DateTime.UtcNow >= nextRescanReport)

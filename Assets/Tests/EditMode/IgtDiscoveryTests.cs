@@ -151,6 +151,33 @@ namespace BPChecklist.Tests
         }
 
         [Test]
+        public void Class_Struct_Created_When_The_Run_Starts_Is_Found_By_Refresh()
+        {
+            // main menu: only the class name in metadata exists, no MonoClass points at it yet
+            var m = new FakeMemory(Base, 0x2000);
+            m.PutAscii(NameStr, "StatsLogger\0");
+            var res = IgtDiscovery.Discover(m, new IgtOptions(), null, null);
+            Assert.IsTrue(res.ClassFound);
+            Assert.AreEqual(0, res.ClassStructs.Count);
+            Assert.AreEqual(0, IgtDiscovery.RefreshVTables(m, res, null, null));   // still nothing
+
+            // the run starts: Mono creates the class, its vtable, the object and the static link
+            m.PutLong(Klass + 0x48, NameStr);
+            m.PutLong(Klass, Klass);
+            m.PutLong(VTable, Klass);
+            m.PutLong(VTable + 0x10, 0x7FF000000000L);
+            m.PutLong(VTable + 0x60, Statics);
+            m.PutLong(Statics, Instance);
+            m.PutLong(Instance, VTable);
+            m.PutFloat(Instance + 0xB0, 1.25f);
+
+            Assert.AreEqual(1, IgtDiscovery.RefreshVTables(m, res, null, null));
+            Assert.IsTrue(res.ClassStructs.Contains(Klass));
+            IgtDiscovery.FindInstances(m, new IgtOptions(), res, null, null);
+            Assert.AreEqual(Statics, res.ChainPointer);
+        }
+
+        [Test]
         public void Missing_Class_Is_Reported()
         {
             var res = IgtDiscovery.Discover(new FakeMemory(Base, 0x2000), new IgtOptions(), null, null);

@@ -39,7 +39,8 @@ namespace BPChecklist
         public List<long> Instances = new List<long>();             // objects whose header points at one of those vtables
         public long ChainPointer;                                   // static-data block whose first field is the active instance (0 = not found)
         public long ChainSlot;                                      // address (inside a vtable) that holds ChainPointer
-        public HashSet<long> ClassStructs = new HashSet<long>();    // MonoClass candidates (stable for the process's lifetime)
+        public HashSet<long> ClassStructs = new HashSet<long>();    // MonoClass candidates found so far
+        public List<long> NameStrings = new List<long>();           // the class name in metadata (stable for the process)
     }
 
     /// <summary>
@@ -169,6 +170,7 @@ namespace BPChecklist
             log("scan 1: " + strs.Count + " occurrence(s) of \"" + opt.ClassName + "\"  (" + sw.ElapsedMilliseconds + " ms)");
             if (strs.Count == 0) return res;
             res.ClassFound = true;
+            res.NameStrings = strs;
 
             // 2) pointers to that string = MonoClass.name fields
             sw.Reset(); sw.Start();
@@ -176,12 +178,8 @@ namespace BPChecklist
             log("scan 2: " + nameLocs.Count + " pointer(s) to the name  (" + sw.ElapsedMilliseconds + " ms)");
 
             // the class struct starts some unknown (version dependent) number of bytes before the name pointer
-            var classOf = new Dictionary<long, long>();
-            foreach (long n in nameLocs)
-                foreach (int o in opt.NameOffsets)
-                    classOf[n - o] = n;
-            if (classOf.Count == 0) return res;
-            res.ClassStructs = new HashSet<long>(classOf.Keys);
+            AddClassCandidates(res, nameLocs, opt);
+            if (res.ClassStructs.Count == 0) return res;
 
             // 3) MonoVTable.klass (its first field) points at the class struct
             sw.Reset(); sw.Start();
@@ -198,29 +196,81 @@ namespace BPChecklist
         /// starts, which can be long after the first scan (e.g. the game was sitting in the main menu). Repeats scan 3
         /// against the class structs found earlier and adds any new vtables. Returns how many were added.
         /// </summary>
+        /// <remarks>
+        /// Mono also creates the MonoClass itself lazily, so the class struct can be new too: the pointers to the name
+        /// found at the main menu can all be lookup-table entries. One memory pass looks for both new name pointers
+        /// (new class structs) and pointers to known class structs (vtables); a second pass runs only when new class
+        /// structs turned up.
+        /// </remarks>
         public static int RefreshVTables(IProcessMemory mem, IgtDiscoveryResult res, Action<string> log, Func<bool> cancelled)
         {
+            return RefreshVTables(mem, new IgtOptions(), res, log, cancelled);
+        }
+
+        public static int RefreshVTables(IProcessMemory mem, IgtOptions opt, IgtDiscoveryResult res, Action<string> log, Func<bool> cancelled)
+        {
             if (log == null) log = s => { };
-            if (res.ClassStructs.Count == 0) return 0;
+            if (res.NameStrings.Count == 0 && res.ClassStructs.Count == 0) return 0;
             var sw = Stopwatch.StartNew();
-            int hits, added = 0;
-            foreach (long v in FindVTables(mem, res.ClassStructs, cancelled, out hits))
+
+            // pass 1: name pointers and class-struct pointers in one sweep
+            var names = new HashSet<long>(res.NameStrings);
+            var targets = new HashSet<long>(names);
+            targets.UnionWith(res.ClassStructs);
+            var hitsAll = FindWords(mem, targets, true, cancelled);
+
+            var nameLocs = new List<long>();
+            var classPtrs = new List<long>();
+            foreach (long h in hitsAll)
+            {
+                long v = ReadLong(mem, h);
+                if (names.Contains(v)) nameLocs.Add(h);
+                if (res.ClassStructs.Contains(v)) classPtrs.Add(h);
+            }
+
+            int before = res.ClassStructs.Count;
+            AddClassCandidates(res, nameLocs, opt);
+            int newClasses = res.ClassStructs.Count - before;
+
+            var found = VTablesFrom(mem, classPtrs, res.ClassStructs);
+            if (newClasses > 0)
+            {
+                // pass 2: the new class structs' vtables
+                int hits;
+                found.AddRange(FindVTables(mem, res.ClassStructs, cancelled, out hits));
+            }
+
+            int added = 0;
+            foreach (long v in found)
             {
                 if (res.VTables.Contains(v) || res.VTables.Count >= 64) continue;
                 res.VTables.Add(v);
                 added++;
                 log("new vtable 0x" + v.ToString("X"));
             }
-            log("scan 3 again: " + hits + " pointer(s) to class candidates, " + added + " new vtable(s), " + res.VTables.Count
-                + " in total  (" + sw.ElapsedMilliseconds + " ms)");
+            log("rescan: " + nameLocs.Count + " pointer(s) to the name (" + newClasses + " new class candidate(s)), "
+                + added + " new vtable(s), " + res.VTables.Count + " in total  (" + sw.ElapsedMilliseconds + " ms)");
             return added;
+        }
+
+        static void AddClassCandidates(IgtDiscoveryResult res, List<long> nameLocs, IgtOptions opt)
+        {
+            foreach (long n in nameLocs)
+                foreach (int o in opt.NameOffsets)
+                    res.ClassStructs.Add(n - o);
         }
 
         static List<long> FindVTables(IProcessMemory mem, HashSet<long> classStructs, Func<bool> cancelled, out int pointerHits)
         {
-            var vts = new List<long>();
             var classHits = FindWords(mem, classStructs, true, cancelled);
             pointerHits = classHits.Count;
+            return VTablesFrom(mem, classHits, classStructs);
+        }
+
+        // which of these pointers-to-a-class-struct look like the first field of a MonoVTable
+        static List<long> VTablesFrom(IProcessMemory mem, List<long> classHits, HashSet<long> classStructs)
+        {
+            var vts = new List<long>();
             foreach (long h in classHits)
             {
                 long k = ReadLong(mem, h);
