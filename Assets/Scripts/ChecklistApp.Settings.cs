@@ -112,7 +112,7 @@ namespace BPChecklist
             BuildSaveCard(body);
             BuildTimerCard(body);
             BuildWatcherCard(body, "Start watcher", "Start when the step counter appears (Day 1)", "Auto start", startWatcher);
-            BuildWatcherCard(body, "Stop watcher", "Stop when the Explorer Trophy disappears after the click", "Auto stop", stopWatcher);
+            BuildWatcherCard(body, "Stop watcher", "Stop when the trophy vanishes from the table (seen via the award title, back-dated)", "Auto stop", stopWatcher);
             BuildDangerCard(body);
         }
 

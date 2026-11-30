@@ -119,7 +119,7 @@ namespace BPChecklist
 
         // timer start/stop
         RegionWatcher startWatcher;   // steps icon appears (Day 1)  -> start
-        RegionWatcher stopWatcher;    // Explorer Trophy disappears  -> stop
+        RegionWatcher stopWatcher;    // Explorer's Trophy title card settles -> stop, back-dated to the trophy vanishing
         IgtReader igt;                // the game's own timer, read from its memory
         bool igtDriven;               // this run was started by IGT, so progress.elapsed follows the game's timer
 
@@ -152,14 +152,19 @@ namespace BPChecklist
             }
             if (progress.elapsed > 0.01f) startWatcher.Disarm(); // resuming a run that already has time on the clock
 
-            // ... and stops the frame the Explorer Trophy disappears after being clicked.
+            // ... and stops the frame the Explorer's Trophy disappears from the table after being clicked. That moment
+            // can't be watched (the trophy sits in whichever room was drafted last), so the watcher waits for the award
+            // title card, which always comes up the same way, and the stop is back-dated by the fixed gap between them:
+            // trophy gone -> "THE EXPLORER'S TROPHY" title settled = 71 frames at 30 fps (2.37 s), measured on a run video.
             stopWatcher = gameObject.AddComponent<RegionWatcher>();
-            stopWatcher.Initialize("stop", WatchMode.Disappear, -150, -150, 300, 300, true, 0.033f, 2);
-            // watch only the letters of the "THE EXPLORER'S TROPHY" title (the room behind changes every run);
+            stopWatcher.Initialize("stop", WatchMode.Appear, -150, -150, 300, 300, true, 0.033f, 3);
+            // watch only the letters of the title (the room behind changes every run);
             // until calibrated, compare with a reference that ships with the app
             stopWatcher.UseRelativeRegionIfUnchanged(-150, -150, 300, 300, 0.477f, 0.329f, 0.288f, 0.232f, 0.85f, 225);
+            // 3 samples in a row: the title bounces in and passes through its resting place for a single frame first
+            stopWatcher.UpgradeDefaults(2, 0.85f, 3, 50, 2.37f);
             stopWatcher.UseBuiltInReferenceIfNone("stop_ref_default");
-            stopWatcher.Triggered += OnTrophyGone;
+            stopWatcher.Triggered += OnTrophyTitleShown;
             stopWatcher.Disarm(); // armed once a run starts
 
             // True in-game time: when the game's timer starts counting, our timer starts and then follows it.
@@ -194,6 +199,7 @@ namespace BPChecklist
                     if (igt.Active) progress.elapsed = igt.TotalSeconds;
                 }
                 else progress.elapsed += Time.unscaledDeltaTime;
+                RememberElapsed();
                 UpdateTimerText();
                 UpdateLiveSegment();
                 if (Time.unscaledTime > nextSave)
@@ -365,6 +371,7 @@ namespace BPChecklist
             rtaClock = System.Diagnostics.Stopwatch.StartNew();
             running = true;
             nextSave = Time.unscaledTime + 10f;
+            elapsedHistory.Clear();
 
             startWatcher.Disarm();
             stopWatcher.Arm();
@@ -375,15 +382,37 @@ namespace BPChecklist
             Save();
         }
 
+        // recent (real time, run clock) pairs, so a back-dated stop can find what the game's clock read back then
+        // (it may have paused in the meantime, e.g. during the award screen)
+        readonly Queue<KeyValuePair<double, float>> elapsedHistory = new Queue<KeyValuePair<double, float>>();
+
+        void RememberElapsed()
+        {
+            double now = RtaSeconds;
+            elapsedHistory.Enqueue(new KeyValuePair<double, float>(now, progress.elapsed));
+            while (elapsedHistory.Count > 0 && elapsedHistory.Peek().Key < now - 15.0) elapsedHistory.Dequeue();
+        }
+
+        // the run clock as it read at real time `rta` (latest sample at or before it), or -1 if that's not in the history
+        float ElapsedAt(double rta)
+        {
+            float found = -1f;
+            foreach (var kv in elapsedHistory) { if (kv.Key <= rta) found = kv.Value; else break; }
+            return found;
+        }
+
         // Timing stops the frame the Explorer Trophy disappears after being clicked.
         void StopRun(float backdateSeconds)
         {
             if (!running) return;
             running = false;
             if (igtDriven && igt != null && igt.Active) progress.elapsed = igt.TotalSeconds;
-            progress.elapsed = Mathf.Max(0f, progress.elapsed - backdateSeconds);
             RtaPause();
-            progress.rta = System.Math.Max(0.0, progress.rta - backdateSeconds);
+            double stopAt = System.Math.Max(0.0, progress.rta - backdateSeconds);
+            float then = backdateSeconds > 0f ? ElapsedAt(stopAt) : -1f;
+            progress.elapsed = then >= 0f ? then : Mathf.Max(0f, progress.elapsed - backdateSeconds);
+            progress.rta = stopAt;
+            elapsedHistory.Clear();
             stopWatcher.Disarm();
             RecordFinish();
 
@@ -401,7 +430,7 @@ namespace BPChecklist
             igtDriven = true;
             StartRun(igt.TotalSeconds);
         }
-        void OnTrophyGone() { StopRun(stopWatcher.LeadSeconds); }
+        void OnTrophyTitleShown() { StopRun(stopWatcher.LeadSeconds + stopWatcher.BackdateSeconds); }
 
         void OnStartPauseClicked()
         {

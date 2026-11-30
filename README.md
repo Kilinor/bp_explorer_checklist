@@ -25,7 +25,7 @@ The window is small (340 x 580 by default, resizable); everything scales with it
 Follows the speedrun.com rules for Blue Prince / Explorer%:
 - **Timed in real time (RTA).** The big timer and every split are RTA. The game's in-game time (IGT) is shown underneath for reference only.
 - **Start: the step counter appears on Day 1** of a New Game. Two detectors, whichever fires first: the in-game timer starting to count (read from the game's memory, no LiveSplit) and the step-counter screen watcher (Settings > Calibrate). The clock is back-dated by each detector's lag.
-- **End: the frame the Explorer Trophy disappears after being clicked.** Screen watcher, calibrated in Settings with the trophy on screen; accurate to about a frame or two at 60 fps. Check that hovering the mouse over the trophy doesn't trigger it early.
+- **End: the frame the Explorer Trophy disappears from the table after being clicked** (before the award screen). Seen through the award title card, then back-dated; accurate to about a frame or two.
 - The submitted time should still come from your video; this app is a guide.
 - The app only reads the game's memory and the screen and never changes the game, the same as an auto-splitter (which the rules allow).
 - You can always start/pause by hand with the Start button.
@@ -37,7 +37,9 @@ Follows the speedrun.com rules for Blue Prince / Explorer%:
 4. If the log shows candidates but the number is wrong, adjust `timerOffset` in `igt.json`.
 
 ### Stop watcher
-**Stop: screen watcher** on the "THE EXPLORER'S TROPHY" title of the award screen. It compares only the letters (a mask of the reference's bright pixels), never the room behind, which changes every run; the score is the share of letter pixels still bright (about 1.0 while the title shows, near 0 once it's gone; threshold 0.85). The box is set in fractions of the game window, so it works at any resolution with the same aspect ratio. A reference ships with the app; to make your own, save a screenshot of the whole game window showing the title as `stop_screenshot.png` in the data folder and press **Use screenshot** in Settings, or Calibrate live.
+**Stop: screen watcher** on the "THE EXPLORER'S TROPHY" title of the award screen. The moment that ends the run, the trophy vanishing from the table, can't be watched directly: the trophy sits in whichever room was drafted last. The award screen that follows always plays out the same way, so the watcher waits for its title to settle and the stop is back-dated by the fixed gap between the two: 71 frames at 30 fps, **2.37 s** (`backdateSeconds` in `watch_stop.json`), measured frame by frame on a run video (trophy gone on frame 103, title settled on frame 174). If you record at 60 fps you can re-measure it the same way and adjust the value.
+
+It compares only the letters (a mask of the reference's bright pixels), never the room behind, which changes every run; the score is the share of letter pixels that are bright (about 1.0 with the title in place, near 0 otherwise; threshold 0.85). The letters must also be clearly brighter than a thin ring around them (`minContrast` 50), so a bright wall or a white flash can't pass for the title. It needs 3 samples in a row (about 0.1 s) because the title bounces in and crosses its resting place for a single frame before it settles. The box is set in fractions of the game window, so it works at any resolution with the same aspect ratio. A reference ships with the app; to make your own, save a screenshot of the whole game window showing the title as `stop_screenshot.png` in the data folder and press **Use screenshot** in Settings, or Calibrate live.
 
 ## Input
 Keyboard shortcuts work with either input backend. To move off the legacy Input Manager: install the *Input System* package, then Edit > Project Settings > Player > Other Settings > Active Input Handling = *Input System Package (New)*.

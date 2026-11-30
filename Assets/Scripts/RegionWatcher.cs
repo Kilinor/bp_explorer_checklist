@@ -13,7 +13,8 @@ namespace BPChecklist
 
     /// <summary>
     /// Watches a small region of the game window and fires when a calibrated picture appears or disappears.
-    /// Used twice: the steps icon appearing (start the timer) and the Explorer Trophy disappearing (stop it).
+    /// Used twice: the steps icon appearing (start the timer) and the Explorer's Trophy title card appearing (stop it,
+    /// back-dated to the frame the trophy vanished from the table).
     ///
     /// Capture: Windows (GDI) and Linux (X11, including XWayland). Needs the game in windowed/borderless mode;
     /// exclusive fullscreen and native Wayland windows capture as black.
@@ -41,6 +42,13 @@ namespace BPChecklist
             // - the room, which changes every run - is ignored. The score is the share of those pixels still bright.
             public int maskBright = 0;
             public int liveBright = 185;        // a masked pixel counts as still showing when the live frame is this bright
+            // > 0 (mask mode): the letters must also be this much brighter, on average, than a thin ring just outside
+            // them (the title's dark outline / whatever is behind). Stops a plain bright wall from passing for the title.
+            public int minContrast = 0;
+            // seconds between the real event and what this watcher sees (e.g. trophy gone -> title card settled);
+            // subtracted from the time when it fires
+            public float backdateSeconds = 0f;
+            public int version = 0;             // which built-in defaults have been applied (see UpgradeDefaults)
             public float threshold = 0.6f;      // 0..1 similarity needed to count as "picture visible"
             public float sampleSeconds = 0.1f;
             public int confirmSamples = 3;      // consecutive samples needed before firing
@@ -62,11 +70,18 @@ namespace BPChecklist
 
         int lastW, lastH;   // size of the last capture
         int[] mask;         // reference pixel indices compared in mask mode (null = whole box, normalised correlation)
+        int[] ring;         // pixels 3 px outside the letters, for the contrast check
+
+        /// <summary>Mask mode: mean brightness of the letters minus that of the ring around them (last sample).</summary>
+        public float Contrast { get; private set; }
+
+        /// <summary>Time between the real event and the moment this watcher sees it; subtract it when it fires.</summary>
+        public float BackdateSeconds { get { return settings == null ? 0f : Mathf.Max(0f, settings.backdateSeconds); } }
 
         // the letters: reference pixels at least maskBright whose 8 neighbours are too (drops soft, anti-aliased edges)
         void BuildMask()
         {
-            mask = null;
+            mask = null; ring = null;
             if (settings == null || settings.maskBright <= 0 || refGray == null) return;
             var list = new System.Collections.Generic.List<int>();
             for (int y = 1; y < refH - 1; y++)
@@ -80,7 +95,38 @@ namespace BPChecklist
                     if (all) list.Add(y * refW + x);
                 }
             }
-            if (list.Count >= 50) mask = list.ToArray();
+            if (list.Count < 50) return;
+            mask = list.ToArray();
+
+            // ring: within 3 px of a letter pixel but not within 2 (square neighbourhood)
+            var core = new bool[refW * refH];
+            foreach (int i in mask) core[i] = true;
+            bool[] near3 = Dilate(core, refW, refH, 3), near2 = Dilate(core, refW, refH, 2);
+            var r = new System.Collections.Generic.List<int>();
+            for (int i = 0; i < core.Length; i++) if (near3[i] && !near2[i]) r.Add(i);
+            ring = r.Count >= 50 ? r.ToArray() : null;
+        }
+
+        // square dilation, done as a horizontal then a vertical pass
+        static bool[] Dilate(bool[] src, int w, int h, int r)
+        {
+            var tmp = new bool[src.Length];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    bool any = false;
+                    for (int dx = Math.Max(0, x - r); dx <= Math.Min(w - 1, x + r) && !any; dx++) any = src[y * w + dx];
+                    tmp[y * w + x] = any;
+                }
+            var dst = new bool[src.Length];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    bool any = false;
+                    for (int dy = Math.Max(0, y - r); dy <= Math.Min(h - 1, y + r) && !any; dy++) any = tmp[dy * w + x];
+                    dst[y * w + x] = any;
+                }
+            return dst;
         }
 
         /// <summary>How long ago the first matching/non-matching sample was, when the event fires.</summary>
@@ -157,6 +203,21 @@ namespace BPChecklist
             try { File.Delete(Path.Combine(dataDir, WatchName + "_ref.bin")); } catch (Exception) { }
             Status = WatchName + ": now watching a box at " + relX.ToString("0.###") + "," + relY.ToString("0.###")
                    + " (" + relW.ToString("0.###") + " x " + relH.ToString("0.###") + " of the window)";
+        }
+
+        /// <summary>
+        /// Apply newer built-in defaults once (tracked by settings.version), also over a settings file saved by an
+        /// older version. Values the user can tune later in watch_NAME.json.
+        /// </summary>
+        public void UpgradeDefaults(int version, float threshold, int confirmSamples, int minContrast, float backdateSeconds)
+        {
+            if (settings == null || settings.version >= version) return;
+            settings.version = version;
+            settings.threshold = threshold;
+            settings.confirmSamples = confirmSamples;
+            settings.minContrast = minContrast;
+            settings.backdateSeconds = backdateSeconds;
+            SaveSettings();
         }
 
         /// <summary>Until the user calibrates, compare against a reference picture shipped in Resources (PNG bytes as a TextAsset).</summary>
@@ -337,8 +398,17 @@ namespace BPChecklist
             if (mask != null)
             {
                 int on = 0;
-                foreach (int i in mask) if (live[i] >= settings.liveBright) on++;
+                double sumLetters = 0;
+                foreach (int i in mask) { if (live[i] >= settings.liveBright) on++; sumLetters += live[i]; }
                 Score = (float)on / mask.Length;
+                if (ring != null)
+                {
+                    double sumRing = 0;
+                    foreach (int i in ring) sumRing += live[i];
+                    Contrast = (float)(sumLetters / mask.Length - sumRing / ring.Length);
+                    // bright, but not shaped like the letters (a white wall, a flash): not the title
+                    if (settings.minContrast > 0 && Contrast < settings.minContrast) Score = 0f;
+                }
             }
             else Score = Ncc(live, refGray);
             bool present = Score >= settings.threshold;
@@ -375,7 +445,8 @@ namespace BPChecklist
 
             Status = state + string.Format("  |  match {0:0.00} (needs {1:0.00})", Score, settings.threshold)
                    + (UsingBuiltInReference ? "  |  built-in reference" : "")
-                   + (mask != null ? "  |  letters only (" + mask.Length + " px)" : "")
+                   + (mask != null ? "  |  letters only (" + mask.Length + " px" + (ring != null && settings.minContrast > 0
+                        ? string.Format(", contrast {0:0} / {1}", Contrast, settings.minContrast) : "") + ")" : "")
                    + (windowFound ? "" : "  |  game window not found, using screen");
         }
 

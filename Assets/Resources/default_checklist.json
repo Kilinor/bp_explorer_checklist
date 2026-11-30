@@ -308,7 +308,7 @@
         {
           "id": "fin_stop",
           "text": "Stop timer",
-          "note": "Stops itself the frame the Explorer Trophy disappears after the click (see Settings)"
+          "note": "Stops itself at the frame the trophy vanishes from the table after the click (see Settings)"
         }
       ]
     }
