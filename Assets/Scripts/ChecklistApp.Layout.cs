@@ -79,13 +79,16 @@ namespace BPChecklist
             NewButton(btnRow, "Next", new Color(0.22f, 0.34f, 0.58f), OnNextClicked, out nextLabel);
             NewButton(btnRow, "Reset", new Color(0.50f, 0.22f, 0.24f), OnResetClicked, out resetLabel);
 
-            progressText = NewText("Progress", header, "", 22, TextAnchor.MiddleLeft, MutedColor);
-            Place(progressText.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -118), new Vector2(-40, 28));
+            progressText = NewText("Progress", header, "", 20, TextAnchor.MiddleLeft, MutedColor);
+            Place(progressText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(20, -112), new Vector2(240, 28));
+
+            percentText = NewText("Percent", header, "", 18, TextAnchor.MiddleRight, MutedColor);
+            Place(percentText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-20, -112), new Vector2(120, 28));
 
             autoText = NewText("AutoStatus", header, "", 18, TextAnchor.MiddleLeft, MutedColor);
             Place(autoText.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -146), new Vector2(-40, 24));
 
-            BuildBar(header, 10);
+            BuildBar(header, 8);
         }
 
         // ---- stream layout: timer + count + bar on top, controls in a footer strip you can crop out in OBS
@@ -100,14 +103,23 @@ namespace BPChecklist
             header.sizeDelta = new Vector2(0, HeaderH);
             header.gameObject.AddComponent<Image>().color = Color.black;
 
-            timerText = NewText("Timer", header, "0:00.00", 38, TextAnchor.MiddleLeft, TextColor);
+            timerText = NewText("Timer", header, "0:00.00", 52, TextAnchor.MiddleLeft, TextColor);
             timerText.fontStyle = FontStyle.Bold;
-            Place(timerText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(10, -3), new Vector2(250, 46));
+            Place(timerText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(12, -6), new Vector2(250, 52));
 
-            progressText = NewText("Progress", header, "", 22, TextAnchor.MiddleRight, MutedColor);
-            Place(progressText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-10, -3), new Vector2(140, 46));
+            progressText = NewText("Progress", header, "", 15, TextAnchor.MiddleRight, TextColor);
+            Place(progressText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-12, -7), new Vector2(120, 24));
 
-            BuildBar(header, 5);
+            percentText = NewText("Percent", header, "", 12, TextAnchor.MiddleRight, MutedColor);
+            Place(percentText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-12, -30), new Vector2(120, 20));
+
+            statusDot = NewText("StatusDot", header, "●", 11, TextAnchor.MiddleLeft, MutedColor);
+            Place(statusDot.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(12, -58), new Vector2(14, 18));
+
+            statusText = NewText("Status", header, "", 11, TextAnchor.MiddleLeft, MutedColor);
+            Place(statusText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(28, -58), new Vector2(300, 18));
+
+            BuildBar(header, 8);
         }
 
         void BuildFooterCompact(Transform root)
@@ -117,29 +129,35 @@ namespace BPChecklist
             footer.gameObject.AddComponent<Image>().color = PanelColor;
             var hlg = footer.gameObject.AddComponent<HorizontalLayoutGroup>();
             hlg.padding = new RectOffset(6, 6, 4, 4);
-            hlg.spacing = 4;
+            hlg.spacing = 5;
             hlg.childControlWidth = hlg.childControlHeight = true;
-            hlg.childForceExpandWidth = hlg.childForceExpandHeight = true;
+            hlg.childForceExpandWidth = false;
+            hlg.childForceExpandHeight = true;
 
             Color grey = new Color(0.25f, 0.27f, 0.34f);
-            NewButton(footer, "Start", new Color(0.18f, 0.45f, 0.30f), OnStartPauseClicked, out startLabel, 18);
             Text nextLabel, fullLabel, optsLabel;
-            NewButton(footer, "Next", new Color(0.22f, 0.34f, 0.58f), OnNextClicked, out nextLabel, 18);
-            NewButton(footer, "Reset", new Color(0.50f, 0.22f, 0.24f), OnResetClicked, out resetLabel, 18);
-            NewButton(footer, "Full", grey, ToggleCompact, out fullLabel, 18);
-            NewButton(footer, "Opts", grey, ToggleSettings, out optsLabel, 18);
+            NewButton(footer, "Start", new Color(0.18f, 0.45f, 0.30f), OnStartPauseClicked, out startLabel, 20)
+                .gameObject.AddComponent<LayoutElement>().flexibleWidth = 1.6f;
+            NewButton(footer, "Next", new Color(0.22f, 0.34f, 0.58f), OnNextClicked, out nextLabel, 20)
+                .gameObject.AddComponent<LayoutElement>().flexibleWidth = 1.6f;
+            NewButton(footer, "Reset", new Color(0.50f, 0.22f, 0.24f), OnResetClicked, out resetLabel, 16)
+                .gameObject.AddComponent<LayoutElement>().flexibleWidth = 0.8f;
+            NewButton(footer, "Full", grey, ToggleCompact, out fullLabel, 16)
+                .gameObject.AddComponent<LayoutElement>().flexibleWidth = 0.8f;
+            NewButton(footer, "Opts", grey, ToggleSettings, out optsLabel, 16)
+                .gameObject.AddComponent<LayoutElement>().flexibleWidth = 0.8f;
         }
 
         void BuildBar(RectTransform header, float height)
         {
             var barBg = NewRect("BarBg", header);
             Place(barBg, new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, height));
-            barBg.gameObject.AddComponent<Image>().color = BoxColor;
+            barBg.gameObject.AddComponent<Image>().color = TrackColor;
             barFill = NewRect("BarFill", barBg);
             barFill.anchorMin = Vector2.zero;
             barFill.anchorMax = new Vector2(0, 1);
             barFill.offsetMin = barFill.offsetMax = Vector2.zero;
-            barFill.gameObject.AddComponent<Image>().color = DoneColor;
+            barFill.gameObject.AddComponent<Image>().color = AccentColor;
         }
 
         // ---- the scrolling list
@@ -165,8 +183,8 @@ namespace BPChecklist
             content.anchoredPosition = Vector2.zero;
             content.sizeDelta = Vector2.zero;
             var vlg = content.gameObject.AddComponent<VerticalLayoutGroup>();
-            vlg.spacing = compact ? 2 : 5;
-            vlg.padding = compact ? new RectOffset(6, 6, 4, 10) : new RectOffset(14, 14, 10, 30);
+            vlg.spacing = compact ? 3 : 5;
+            vlg.padding = compact ? new RectOffset(6, 6, 4, 12) : new RectOffset(14, 14, 10, 30);
             vlg.childControlWidth = vlg.childControlHeight = true;
             vlg.childForceExpandWidth = true;
             vlg.childForceExpandHeight = false;
@@ -190,16 +208,25 @@ namespace BPChecklist
                 };
 
                 // clickable heading: click to collapse / expand
-                var hdr = NewText("SectionHeader", content, sec.title, 22, TextAnchor.LowerLeft, AccentColor);
+                var hdr = NewText("SectionHeader", content, sec.title, compact ? 13 : 22, TextAnchor.LowerLeft, AccentColor);
                 hdr.fontStyle = FontStyle.Bold;
                 hdr.raycastTarget = true;
-                hdr.gameObject.AddComponent<LayoutElement>().minHeight = compact ? 26 : 44;
+                hdr.gameObject.AddComponent<LayoutElement>().minHeight = compact ? 20 : 44;
                 var headerBtn = hdr.gameObject.AddComponent<Button>();
                 headerBtn.transition = Selectable.Transition.None;
                 headerBtn.targetGraphic = hdr;
                 var svRef = sv;
                 headerBtn.onClick.AddListener(() => ToggleSection(svRef));
                 sv.header = hdr;
+
+                if (compact)
+                {
+                    // Stable summary line: completed rows collapse here instead of vanishing mid-stream.
+                    var sum = NewText("CompletedSummary", content, "", 9, TextAnchor.MiddleLeft, MutedColor);
+                    sum.gameObject.AddComponent<LayoutElement>().minHeight = 16;
+                    sum.gameObject.SetActive(false);
+                    sv.summary = sum;
+                }
 
                 if (sec.items != null)
                 {
@@ -238,18 +265,18 @@ namespace BPChecklist
         // e.g. "Chess: [ ] Knight  [ ] King". Items with "count" become counters ("Outer 3/8").
         RectTransform BuildGroup(string groupName, List<ChecklistItem> members)
         {
-            int fontSize = compact ? 21 : 24;
-            int boxSize = compact ? 20 : 28;
-            int inset = compact ? 4 : 6;
+            int fontSize = compact ? 13 : 24;
+            int boxSize = compact ? 16 : 28;
+            int inset = compact ? 3 : 6;
 
             var groupRt = NewRect("Group_" + groupName, content);
             groupRt.gameObject.AddComponent<Image>().color = RowColor;
             var wrap = groupRt.gameObject.AddComponent<WrapLayout>();
-            int padX = compact ? 6 : 10, padY = compact ? 2 : 5;
+            int padX = compact ? 6 : 10, padY = compact ? 1 : 5;
             wrap.padding = new RectOffset(padX, padX, padY, padY);
-            wrap.spacingX = compact ? 4 : 8;
+            wrap.spacingX = compact ? 3 : 8;
             wrap.spacingY = compact ? 1 : 3;
-            groupRt.gameObject.AddComponent<LayoutElement>().minHeight = compact ? 30 : 48;
+            groupRt.gameObject.AddComponent<LayoutElement>().minHeight = compact ? 26 : 48;
 
             var groupLabel = NewText("GroupLabel", groupRt, groupName + ":", fontSize, TextAnchor.MiddleLeft, AccentColor);
             groupLabel.fontStyle = FontStyle.Bold;
@@ -309,15 +336,27 @@ namespace BPChecklist
             rowImg.color = Color.white;
 
             var hlg = rowRt.gameObject.AddComponent<HorizontalLayoutGroup>();
-            int padX = compact ? 8 : 12, padY = compact ? 3 : 8;
+            int padX = compact ? 6 : 12, padY = compact ? 2 : 8;
             hlg.padding = new RectOffset(padX, padX, padY, padY);
-            hlg.spacing = compact ? 8 : 12;
+            hlg.spacing = compact ? 5 : 12;
             hlg.childAlignment = TextAnchor.MiddleLeft;
             hlg.childControlWidth = hlg.childControlHeight = true;
             hlg.childForceExpandWidth = hlg.childForceExpandHeight = false;
-            rowRt.gameObject.AddComponent<LayoutElement>().minHeight = compact ? 30 : 54;
+            rowRt.gameObject.AddComponent<LayoutElement>().minHeight = compact ? 26 : 54;
 
-            int boxSize = compact ? 20 : 34, inset = compact ? 4 : 7;
+            var edge = NewRect("CurrentEdge", rowRt);
+            edge.anchorMin = new Vector2(0, 0);
+            edge.anchorMax = new Vector2(0, 1);
+            edge.pivot = new Vector2(0, 0.5f);
+            edge.anchoredPosition = Vector2.zero;
+            edge.sizeDelta = new Vector2(3, 0);
+            var edgeImg = edge.gameObject.AddComponent<Image>();
+            edgeImg.color = AccentColor;
+            edgeImg.raycastTarget = false;
+            edge.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            edge.gameObject.SetActive(false);
+
+            int boxSize = compact ? 16 : 34, inset = compact ? 3 : 7;
             var box = NewRect("Box", rowRt);
             box.gameObject.AddComponent<Image>().color = BoxColor;
             var boxLe = box.gameObject.AddComponent<LayoutElement>();
@@ -337,13 +376,13 @@ namespace BPChecklist
                 if (!string.IsNullOrEmpty(item.note))
                     baseText += "\n<size=16><color=#8A93A6>" + item.note + "</color></size>";
             }
-            var label = NewText("Label", rowRt, baseText, compact ? 21 : 24, TextAnchor.MiddleLeft, TextColor);
+            var label = NewText("Label", rowRt, baseText, compact ? 12 : 24, TextAnchor.MiddleLeft, TextColor);
             label.supportRichText = true;
             label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
 
-            var split = NewText("Split", rowRt, "", compact ? 17 : 20, TextAnchor.MiddleRight, MutedColor);
+            var split = NewText("Split", rowRt, "", compact ? 10 : 20, TextAnchor.MiddleRight, MutedColor);
             var splitLe = split.gameObject.AddComponent<LayoutElement>();
-            splitLe.minWidth = splitLe.preferredWidth = compact ? 60 : 96;
+            splitLe.minWidth = splitLe.preferredWidth = compact ? 44 : 96;
 
             var toggle = rowRt.gameObject.AddComponent<Toggle>();
             toggle.targetGraphic = rowImg;
@@ -352,7 +391,7 @@ namespace BPChecklist
             string id = item.id;
             toggle.onValueChanged.AddListener(v => OnToggled(id, v));
 
-            rows[item.id] = new RowView { toggle = toggle, label = label, split = split, rect = rowRt, baseText = baseText };
+            rows[item.id] = new RowView { toggle = toggle, label = label, split = split, rect = rowRt, edge = edgeImg, baseText = baseText };
             return rowRt;
         }
 
@@ -377,6 +416,9 @@ namespace BPChecklist
             sections.Clear();
             groups.Clear();
             autoText = null;
+            percentText = null;
+            statusText = null;
+            statusDot = null;
             lastAutoStatus = null;
             resetArmed = false;
 

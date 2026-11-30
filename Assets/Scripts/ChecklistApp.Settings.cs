@@ -144,12 +144,14 @@ namespace BPChecklist
             AddPanelButton(panel, "Re-read save now", blue, () => monitor.ForceReload(), out lbl);
 
             // --- true in-game timer (IGT), read from the game's memory
+            NewText("TimerSection", panel, "TIMER", 15, TextAnchor.MiddleLeft, AccentColor).fontStyle = FontStyle.Bold;
             NewText("IgtLabel", panel, "In-game timer (IGT): starts the timer and keeps it on game time", 20, TextAnchor.MiddleLeft, MutedColor);
             igtInfo = NewText("IgtInfo", panel, igt.Status, 17, TextAnchor.UpperLeft, MutedColor);
             AddPanelButton(panel, IgtLabelText(), new Color(0.18f, 0.45f, 0.30f), ToggleIgt, out igtToggleLabel);
             AddPanelButton(panel, "Search game memory again", blue, () => igt.Rescan(), out lbl);
 
             // --- timer start / stop (screen watchers)
+            NewText("WatcherSection", panel, "SCREEN WATCHERS", 15, TextAnchor.MiddleLeft, AccentColor).fontStyle = FontStyle.Bold;
             BuildWatcherSection(panel, "Start the timer when the step counter appears (Day 1)", startWatcher);
             BuildWatcherSection(panel, "Stop the timer when the Explorer Trophy disappears after the click", stopWatcher);
 
@@ -165,9 +167,9 @@ namespace BPChecklist
 
             var row = NewRect("PreviewRow", panel);
             var le = row.gameObject.AddComponent<LayoutElement>();
-            le.minHeight = le.preferredHeight = 80;
+            le.minHeight = le.preferredHeight = 56;
             var rt = NewRect("Preview", row);
-            Place(rt, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), Vector2.zero, new Vector2(80, 80));
+            Place(rt, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), Vector2.zero, new Vector2(56, 56));
             var img = rt.gameObject.AddComponent<RawImage>();
             img.enabled = false; // until the first capture arrives
 
@@ -250,8 +252,8 @@ namespace BPChecklist
                 {
                     if (ui.img.texture != ui.w.Preview) ui.img.texture = ui.w.Preview;
                     ui.img.enabled = true;
-                    float s = 80f / Mathf.Max(1, ui.w.RegionHeight);
-                    ui.img.rectTransform.sizeDelta = new Vector2(ui.w.RegionWidth * s, 80f);
+                    float s = 56f / Mathf.Max(1, ui.w.RegionHeight);
+                    ui.img.rectTransform.sizeDelta = new Vector2(ui.w.RegionWidth * s, 56f);
                 }
             }
 

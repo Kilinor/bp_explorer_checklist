@@ -223,6 +223,7 @@ namespace BPChecklist
         {
             BPSnapshot prev = Latest;
             Latest = snap;
+            EnsureEventNames();
 
             if (prev != null)
             {
@@ -243,6 +244,15 @@ namespace BPChecklist
                      + (snap.slotFound ? "" : "  |  slot empty");
 
             if (SnapshotUpdated != null) SnapshotUpdated(snap);
+        }
+
+        // static, so it can be null when Unity keeps statics across play sessions (domain reload off) - build on demand
+        static void EnsureEventNames()
+        {
+            if (eventNames != null) return;
+            var all = new List<string>(Enum.GetNames(typeof(BPEvent)));
+            all.Remove("Null");
+            eventNames = all.ToArray();
         }
 
         void LogEvent(string name)
@@ -285,6 +295,7 @@ namespace BPChecklist
                 foreach (var r in rooms) sb.AppendLine(r + " = " + snap.rooms[r]);
                 File.WriteAllText(Path.Combine(dataDir, "save_fields.txt"), sb.ToString());
 
+                EnsureEventNames();
                 var map = new StringBuilder();
                 foreach (var name in eventNames)
                 {

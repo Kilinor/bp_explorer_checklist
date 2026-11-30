@@ -4,7 +4,7 @@ A small Unity checklist/timer for Blue Prince Explorer% runs. Designed to be a s
 
 ## Setup
 1. Copy `Assets/` into a Unity project (2021.3+, uGUI package). The Editor script applies windowed / resizable / 380x640 / run-in-background once; re-apply from the menu *BP Checklist > Apply window settings*.
-2. Add an empty GameObject to an empty scene, attach `ChecklistApp`, press Play.
+2. Open `Assets/Scenes/Checklist.unity` and press Play. (Any scene works: if it has no `ChecklistApp`, `ChecklistBootstrap` creates one.)
 
 ## Upgrading from an older copy
 Copy the new `Assets/` over your project, then run `sh cleanup_stale_files.sh` from the repo root. Some scripts moved into `Assets/Scripts/Core/` (and two were removed); the old copies must be deleted or Unity reports duplicate types (CS0436) and missing members (CS1061).
@@ -34,6 +34,11 @@ Edit-mode tests live in `Assets/Tests/EditMode` (Window > General > Test Runner 
 
 ## Save-file autotracking
 Reads the game's save (`MtHollyBlueprint.es3`) and auto-checks items that have a `"trigger"` (`event:Name`, `field:Key>=N`, `room:NAME`). The game writes its save at the end of each in-game day.
+
+## Troubleshooting compile errors
+- **CS0436 / CS1061 about `ItemState`, `ProgressData`, `BPTrigger`**: old copies of scripts that moved into `Assets/Scripts/Core/` are still in `Assets/Scripts/`. Run `sh cleanup_stale_files.sh`.
+- **`Text` / `UnityEngine.UI` not found**: the Unity UI package is missing from the project. Run `python3 tools/unity_doctor.py` (editor closed) for a diagnosis, `--fix` to add the package, or install *Unity UI* in the Package Manager.
+- **`NUnit` not found in `Assets/Tests`**: the tests now compile only when the Test Framework package is installed (`tools/unity_doctor.py --fix --tests` adds it); without it they are skipped.
 
 ## Config files
 Created in Unity's `Application.persistentDataPath` on first run (printed to the console): `checklist.json`, `progress.json`, `autotrack.json`, `event_aliases.json`, `watch_start.json`, `watch_stop.json`, `igt.json`, plus diagnostics `save_fields.txt`, `event_map.txt`, `events_log.txt`, `igt_log.txt`.

@@ -112,3 +112,12 @@ InitTestScene*.unity*
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# Player builds (don't build into the repo folder; ignore them if you do)
+*.x86_64
+*.x86
+UnityPlayer.so
+libdecor*.so*
+*_Data/
+*_BurstDebugInformation_DoNotShip/
+*.exe

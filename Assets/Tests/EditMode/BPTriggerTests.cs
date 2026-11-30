@@ -170,6 +170,30 @@ namespace BPChecklist.Tests
         }
 
         [Test]
+        public void All_Parts_Of_An_And_Trigger_Must_Hold()
+        {
+            var s = Snap();
+            s.rooms["TOOLSHED"] = 1;
+            s.rooms["SHRINE"] = 1;
+            const string both = "room:Toolshed && room:Shrine";
+            Assert.IsTrue(BPTrigger.Evaluate(both, s));
+
+            s.rooms["SHRINE"] = 0;
+            Assert.IsFalse(BPTrigger.Evaluate(both, s));
+            Assert.IsFalse(BPTrigger.Evaluate("room:Toolshed && room:Hovel", s));   // second room never visited
+        }
+
+        [Test]
+        public void West_Gate_And_Room_8_Resolve()
+        {
+            var s = Snap();
+            s.fields["West Gate Open"] = "true";
+            s.rooms["ROOM 8"] = 5;
+            Assert.IsTrue(BPTrigger.Evaluate("event:West_Path_Gate_Unlocked", s));
+            Assert.IsTrue(BPTrigger.Evaluate("event:Room_8_reached", s));
+        }
+
+        [Test]
         public void Field_Maximum_Operator()
         {
             var s = Snap();

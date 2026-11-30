@@ -11,7 +11,7 @@ namespace BPChecklist
     /// uses (StatsLogger._recordTimer), without LiveSplit. Windows (native) and Linux (Proton, needs ptrace access).
     ///
     /// A background thread attaches to the game, finds the StatsLogger object (see IgtDiscovery), then polls the timer.
-    /// Days are accumulated like the autosplitter does: when the timer drops back to 0 the previous day's time is kept.
+    /// Days are accumulated like the autosplitter does: when the timer goes backwards (a new day) the previous day's time is kept.
     ///
     /// Files in Application.persistentDataPath:
     ///   igt.json   settings (process name, offsets)
@@ -47,6 +47,11 @@ namespace BPChecklist
         double current, baseTimer;
         string status = "IGT: starting...";
         bool armed = true, sawZero, startedPending, rescanRequested;
+        float prevTimer = float.NaN;   // previous sample (NaN while the timer can't be read)
+        float lastGood = float.NaN;    // last value read, kept across gaps so a day rollover during a load still counts
+
+        const float StartWindow = 2f;    // a fresh day's timer reads below this when we first see it counting
+        const float RolloverDrop = 1f;   // the timer going back by more than this = a new day
 
         StreamWriter logWriter;
         readonly object logGate = new object();
@@ -86,7 +91,7 @@ namespace BPChecklist
         }
 
         /// <summary>Wait for the timer to be at 0 and then start counting (a new run is about to begin).</summary>
-        public void Arm() { lock (gate) { armed = true; sawZero = false; } }
+        public void Arm() { lock (gate) { armed = true; sawZero = false; prevTimer = float.NaN; } }
 
         /// <summary>Don't fire Started (a run is already in progress).</summary>
         public void Disarm() { lock (gate) { armed = false; } }
@@ -94,7 +99,7 @@ namespace BPChecklist
         /// <summary>New run: forget the accumulated days and wait for the next start.</summary>
         public void ResetRun()
         {
-            lock (gate) { baseTimer = 0; armed = true; sawZero = false; }
+            lock (gate) { baseTimer = 0; current = 0; armed = true; sawZero = false; prevTimer = float.NaN; lastGood = float.NaN; }
         }
 
         /// <summary>Search the game's memory again.</summary>
@@ -128,7 +133,6 @@ namespace BPChecklist
             float[] last = null;
             DateTime[] changedAt = null;
             int pick = -1;
-            float prev = float.NaN;
 
             try
             {
@@ -140,7 +144,8 @@ namespace BPChecklist
                         if (mem == null || !mem.IsAlive)
                         {
                             if (mem != null) { Log("game process ended"); mem.Dispose(); mem = null; }
-                            disc = null; last = null; changedAt = null; pick = -1; prev = float.NaN;
+                            disc = null; last = null; changedAt = null; pick = -1;
+                            lock (gate) { prevTimer = float.NaN; lastGood = float.NaN; }
                             lock (gate) { active = false; }
 
                             string err;
@@ -235,7 +240,7 @@ namespace BPChecklist
                             objectPresent = pick >= 0;
                         }
 
-                        Process(have, objectPresent, cur, ref prev);
+                        Process(have, objectPresent, cur);
                         SetStatus(have
                             ? "IGT: reading (" + mode + ")  " + cur.ToString("0.00") + " s"
                             : "IGT: found the game (" + mode + "), waiting for a run to start");
@@ -258,33 +263,48 @@ namespace BPChecklist
 
         // ---- timer bookkeeping (same logic as the autosplitter: start on 0 -> counting, accumulate across days)
 
-        void Process(bool have, bool objectPresent, float cur, ref float prev)
+        void Process(bool have, bool objectPresent, float cur)
         {
             lock (gate)
             {
-                if (have)
+                if (!have)
                 {
-                    if (!float.IsNaN(prev) && prev > cur && cur == 0f) baseTimer += prev; // new day: the timer restarted
-                    if (armed)
-                    {
-                        if (cur == 0f) sawZero = true;
-                        else if (sawZero && cur != prev)
-                        {
-                            armed = false;
-                            startedPending = true;
-                            Log("timer started counting: " + cur.ToString("0.000"));
-                        }
-                    }
-                    prev = cur;
-                    current = cur;
-                    active = true;
-                }
-                else
-                {
-                    if (!objectPresent && armed) sawZero = true;   // no active run (menu): next ticking timer is a start
+                    // menu / loading / object recreated: nothing to read right now
+                    if (!objectPresent && armed) sawZero = true;   // no active day: the next counting timer can be a start
                     active = false;
-                    prev = float.NaN;
+                    prevTimer = float.NaN;                         // lastGood is kept on purpose
+                    return;
                 }
+
+                // A new day (or a new StatsLogger) restarts the timer. Exact zero is rarely seen at 60 Hz, so a drop of
+                // more than a second counts as a rollover, and the previous day's last value is banked - even if the
+                // object was missing for a while in between.
+                if (!armed && !float.IsNaN(lastGood) && cur + RolloverDrop < lastGood)
+                {
+                    baseTimer += lastGood;
+                    Log("day rollover: banked " + lastGood.ToString("0.000") + " s, total before today " + baseTimer.ToString("0.000") + " s");
+                }
+
+                if (armed)
+                {
+                    if (cur < StartWindow) sawZero = true;          // fresh (near-zero) timer seen
+
+                    // start = a fresh timer that is now counting up. A timer first seen mid-day (the game was already
+                    // running) never qualifies, because it is never below the start window.
+                    bool counting = !float.IsNaN(prevTimer) && cur > prevTimer;
+                    if (sawZero && counting && cur < StartWindow + 3f)
+                    {
+                        armed = false;
+                        baseTimer = 0;
+                        startedPending = true;
+                        Log("run start: in-game timer counting " + prevTimer.ToString("0.000") + " -> " + cur.ToString("0.000"));
+                    }
+                }
+
+                prevTimer = cur;
+                lastGood = cur;
+                current = cur;
+                active = true;
             }
         }
 

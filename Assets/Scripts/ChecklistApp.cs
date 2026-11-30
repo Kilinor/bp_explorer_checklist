@@ -33,6 +33,10 @@ namespace BPChecklist
         static readonly Color DoneColor    = new Color(0.35f, 0.85f, 0.55f);
         static readonly Color TextColor    = new Color(0.93f, 0.95f, 0.98f);
         static readonly Color MutedColor   = new Color(0.54f, 0.58f, 0.65f);
+        static readonly Color HeaderColor  = new Color(0.07f, 0.09f, 0.13f);
+        static readonly Color TrackColor   = new Color(0.12f, 0.15f, 0.21f);
+        static readonly Color WarnColor    = new Color(1.00f, 0.75f, 0.41f);
+        static readonly Color BadColor     = new Color(1.00f, 0.48f, 0.48f);
 
         class RowView
         {
@@ -40,6 +44,7 @@ namespace BPChecklist
             public Text label;
             public Text split;
             public RectTransform rect;
+            public Image edge;
             public string baseText;
             public bool grouped;     // lives inside a group line, so the group controls its visibility
             public int counterMax;   // > 0: counter item ("Outer 3/8")
@@ -48,6 +53,7 @@ namespace BPChecklist
         class SectionView
         {
             public Text header;
+            public Text summary;
             public string title;
             public bool collapsed;
             public bool collapseOnStart;
@@ -74,13 +80,13 @@ namespace BPChecklist
         // layout
         bool compact;
         GameObject canvasGo;
-        int HeaderH { get { return compact ? 56 : 180; } }
-        int FooterH { get { return compact ? 40 : 0; } }
+        int HeaderH { get { return compact ? 96 : 180; } }
+        int FooterH { get { return compact ? 48 : 0; } }
 
         Font font;
         RectTransform content, viewport, barFill;
         ScrollRect scroll;
-        Text timerText, progressText, startLabel, resetLabel;
+        Text timerText, progressText, percentText, statusText, statusDot, startLabel, resetLabel;
 
         // run state
         bool running;
@@ -162,7 +168,11 @@ namespace BPChecklist
 
             if (running)
             {
-                if (igtDriven && igt != null && igt.Active) progress.elapsed = igt.TotalSeconds; // the game's own clock
+                if (igtDriven && igt != null)
+                {
+                    // the game's own clock; while it can't be read (loading, between days) the time holds, like IGT does
+                    if (igt.Active) progress.elapsed = igt.TotalSeconds;
+                }
                 else progress.elapsed += Time.unscaledDeltaTime;
                 UpdateTimerText();
                 if (Time.unscaledTime > nextSave)
@@ -185,6 +195,8 @@ namespace BPChecklist
                 resetArmed = false;
                 resetLabel.text = "Reset";
             }
+
+            UpdateStatusLine();
         }
 
         void OnApplicationPause(bool paused) { if (paused) Save(); }
@@ -537,12 +549,16 @@ namespace BPChecklist
                 // stream view: hide finished rows, but keep the most recent one so it can still be unchecked
                 if (!rv.grouped) rv.rect.gameObject.SetActive(!compact || !st.done || id == lastDone);
 
-                rv.label.text = rv.counterMax > 0 ? rv.baseText + "  " + st.count + "/" + rv.counterMax : rv.baseText;
+                string label = rv.counterMax > 0 ? rv.baseText + "  " + st.count + "/" + rv.counterMax : rv.baseText;
+                if (compact && isCurrent && !st.done)
+                    label += "\n<size=9><color=#97A3B6>current objective</color></size>";
+                rv.label.text = label;
                 rv.label.color = st.done ? MutedColor : TextColor;
                 if (rv.split != null) rv.split.text = st.done ? FormatTime(st.time, false) : "";
+                if (rv.edge != null) rv.edge.gameObject.SetActive(compact && isCurrent && !st.done);
 
                 var c = rv.toggle.colors;
-                Color baseCol = isCurrent ? CurrentColor : RowColor;
+                Color baseCol = isCurrent ? CurrentColor : (st.done && compact ? new Color(0.08f, 0.10f, 0.14f) : RowColor);
                 c.normalColor = baseCol;
                 c.selectedColor = baseCol;
                 c.disabledColor = baseCol;
@@ -563,15 +579,26 @@ namespace BPChecklist
 
             foreach (var sv in sections)
             {
-                int d = 0;
+                int d = 0, visibleDone = 0;
                 bool anyVisible = false;
                 foreach (var id in sv.ids)
                 {
                     if (states[id].done) d++;
-                    if (rows[id].rect.gameObject.activeInHierarchy) anyVisible = true;
+                    if (rows[id].rect.gameObject.activeInHierarchy)
+                    {
+                        anyVisible = true;
+                        if (states[id].done) visibleDone++;
+                    }
                 }
+                int hiddenDone = d - visibleDone;
                 sv.header.text = (sv.collapsed ? "+ " : "- ") + sv.title + "   " + d + "/" + sv.ids.Count;
-                sv.header.gameObject.SetActive(!compact || anyVisible);
+                sv.header.gameObject.SetActive(!compact || anyVisible || hiddenDone > 0);
+
+                if (sv.summary != null)
+                {
+                    sv.summary.text = hiddenDone + " completed";
+                    sv.summary.gameObject.SetActive(compact && !sv.collapsed && hiddenDone > 0);
+                }
 
                 if (sv.collapsed)
                     foreach (var b in sv.blocks) b.SetActive(false);
@@ -579,14 +606,45 @@ namespace BPChecklist
 
             int total = order.Count;
             float frac = total > 0 ? (float)done / total : 0f;
-            progressText.text = compact
-                ? done + "/" + total
-                : done + " / " + total + " steps   •   " + Mathf.RoundToInt(frac * 100f) + "%";
+            int pct = Mathf.RoundToInt(frac * 100f);
+            progressText.text = compact ? done + "/" + total : done + " / " + total + " steps";
+            if (percentText != null) percentText.text = pct + "%";
             barFill.anchorMax = new Vector2(frac, 1);
             if (compact && content != null) content.anchoredPosition = Vector2.zero;
         }
 
-        void UpdateTimerText() { timerText.text = FormatTime(progress.elapsed, true); }
+        void UpdateTimerText()
+        {
+            timerText.text = FormatTime(progress.elapsed, true);
+            timerText.color = igtDriven && igt != null && igt.Active ? AccentColor
+                : running ? TextColor : MutedColor;
+        }
+
+        // One short dot + label in the stream header; full IGT messages stay in Settings.
+        void UpdateStatusLine()
+        {
+            if (statusText == null) return;
+
+            string label;
+            Color color = MutedColor;
+            if (resetArmed) { label = "Confirm reset"; color = WarnColor; }
+            else if (!running && progress.elapsed > 0.01f) { label = "Paused"; color = WarnColor; }
+            else if (igt != null && igt.Enabled)
+            {
+                string status = igt.Status ?? "";
+                if (status.Contains("error")) { label = "IGT error"; color = BadColor; }
+                else if (status.Contains("waiting for the game")) { label = "Waiting for game"; }
+                else if (status.Contains("searching") || status.Contains("not found")) { label = "Finding IGT"; color = WarnColor; }
+                else if (status.Contains("reading")) { label = "IGT live"; color = DoneColor; }
+                else if (status.Contains("off")) { label = "IGT off"; }
+                else { label = "IGT standby"; }
+            }
+            else if (running) { label = "Timer running"; color = DoneColor; }
+            else { label = "Waiting to start"; }
+
+            if (label != statusText.text) statusText.text = label;
+            if (statusDot != null) statusDot.color = color;
+        }
 
         void UpdateStartLabel()
         {

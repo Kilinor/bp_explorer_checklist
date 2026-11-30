@@ -14,6 +14,7 @@ namespace BPChecklist
     ///   "field:Chess Power>=3"        a raw save field with a minimum integer value
     ///   "field:Reservoir Level<=6"    ... or a maximum
     ///   "room:PLANETARIUM"            RoomRecords draft count &gt;= 1 (or "room:NAME>=2"); names ignore case/spacing
+    ///   "room:A && room:B"            all parts must be true
     /// </summary>
     public static class BPTrigger
     {
@@ -65,6 +66,10 @@ namespace BPChecklist
             // basement: the reservoir starts at 14 and counts as drained once it is set to 13 (or lower)
             { "Reservoir_Drained",          "field:Reservoir Level<=13" },
 
+            // gates and rooms
+            { "West_Path_Gate_Unlocked",    "field:West Gate Open" },
+            { "Room_8_reached",             "room:ROOM 8" },
+
             // walls knocked down
             { "Basement_Wall_Knocked",      "field:BrickWall-Basement" },
             { "Secret_Garden_Knocked",      "field:BrickWall-SecretGarden" },
@@ -95,6 +100,14 @@ namespace BPChecklist
         static bool Evaluate(string trigger, BPSnapshot snap, int depth)
         {
             if (snap == null || string.IsNullOrWhiteSpace(trigger) || depth > 2) return false;
+
+            // "room:A && room:B" = every part must hold
+            if (trigger.Contains("&&"))
+            {
+                foreach (string part in trigger.Split(new[] { "&&" }, StringSplitOptions.RemoveEmptyEntries))
+                    if (!Evaluate(part, snap, depth)) return false;
+                return true;
+            }
 
             var m = SpecRe.Match(trigger);
             if (!m.Success) return false;

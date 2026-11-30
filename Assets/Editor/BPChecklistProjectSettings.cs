@@ -1,4 +1,6 @@
 #if UNITY_EDITOR
+using System.Collections.Generic;
+using System.IO;
 using UnityEditor;
 using UnityEngine;
 
@@ -23,6 +25,14 @@ namespace BPChecklist.EditorTools
             };
         }
 
+        [MenuItem("BP Checklist/Play checklist")]
+        public static void Play()
+        {
+            if (System.IO.File.Exists("Assets/Scenes/Checklist.unity"))
+                UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/Scenes/Checklist.unity");
+            EditorApplication.isPlaying = true;
+        }
+
         [MenuItem("BP Checklist/Apply window settings")]
         public static void Apply()
         {
@@ -31,7 +41,19 @@ namespace BPChecklist.EditorTools
             PlayerSettings.defaultScreenHeight = 640;
             PlayerSettings.resizableWindow = true;
             PlayerSettings.runInBackground = true;
-            Debug.Log("[BPChecklist] Player settings: windowed, 380x640, resizable, run in background.");
+
+            // make sure the checklist scene is part of the build
+            const string scenePath = "Assets/Scenes/Checklist.unity";
+            if (File.Exists(scenePath))
+            {
+                var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
+                if (!scenes.Exists(sc => sc.path == scenePath))
+                {
+                    scenes.Add(new EditorBuildSettingsScene(scenePath, true));
+                    EditorBuildSettings.scenes = scenes.ToArray();
+                }
+            }
+            Debug.Log("[BPChecklist] Player settings: windowed, 380x640, resizable, run in background; checklist scene in build.");
         }
     }
 }

@@ -18,7 +18,7 @@
       ]
     },
     {
-      "title": "Prerequisites",
+      "title": "Tasks",
       "items": [
         {
           "id": "req_flame_orch",
@@ -75,21 +75,27 @@
           "trigger": "field:Grotto Open"
         },
         {
+          "id": "req_perm_westgate",
+          "text": "West Gate",
+          "group": "Permanent Additions",
+          "trigger": "event:West_Path_Gate_Unlocked"
+        },
+        {
           "id": "req_tomb_cart",
           "text": "Cart pulled",
           "group": "Tomb"
-        },
-        {
-          "id": "req_foundation",
-          "text": "Rear control",
-          "group": "Foundation",
-          "trigger": "event:Foundation_Elevator_Lowered"
         },
         {
           "id": "req_foundation_drafted",
           "text": "Drafted",
           "group": "Foundation",
           "trigger": "event:Foundation_Drafted"
+        },
+        {
+          "id": "req_foundation",
+          "text": "Rear control",
+          "group": "Foundation",
+          "trigger": "event:Foundation_Elevator_Lowered"
         },
         {
           "id": "req_bsmt_hammer",
@@ -107,6 +113,34 @@
           "id": "req_redbox",
           "text": "Powered",
           "group": "Red Box"
+        },
+        {
+          "id": "req_chip_bridge",
+          "text": "Bridge",
+          "group": "Microchips Found"
+        },
+        {
+          "id": "req_chip_vase",
+          "text": "Vase",
+          "group": "Microchips Found"
+        },
+        {
+          "id": "pool_pump",
+          "text": "Pump Room",
+          "group": "Pool",
+          "trigger": "room:Pump Room"
+        },
+        {
+          "id": "pool_locker",
+          "text": "Locker Room",
+          "group": "Pool",
+          "trigger": "room:Locker Room"
+        },
+        {
+          "id": "pool_sauna",
+          "text": "Sauna",
+          "group": "Pool",
+          "trigger": "room:Sauna"
         }
       ]
     },
@@ -220,6 +254,11 @@
           "trigger": "event:Room_46_reached"
         },
         {
+          "id": "room8",
+          "text": "Room 8 reached",
+          "trigger": "event:Room_8_reached"
+        },
+        {
           "id": "rooms_blue",
           "text": "Blue",
           "group": "All drafted"
@@ -230,8 +269,8 @@
           "group": "All drafted"
         },
         {
-          "id": "rooms_purple",
-          "text": "Purple",
+          "id": "rooms_violet",
+          "text": "Violet",
           "group": "All drafted"
         },
         {
@@ -240,8 +279,8 @@
           "group": "All drafted"
         },
         {
-          "id": "rooms_yellow",
-          "text": "Yellow",
+          "id": "rooms_gold",
+          "text": "Gold",
           "group": "All drafted"
         },
         {
@@ -250,52 +289,10 @@
           "group": "All drafted"
         },
         {
-          "id": "out_toolshed",
-          "text": "Toolshed",
-          "group": "Outer",
-          "trigger": "room:Toolshed"
-        },
-        {
-          "id": "out_shrine",
-          "text": "Shrine",
-          "group": "Outer",
-          "trigger": "room:Shrine"
-        },
-        {
-          "id": "out_schoolhouse",
-          "text": "Schoolhouse",
-          "group": "Outer",
-          "trigger": "room:Schoolhouse"
-        },
-        {
-          "id": "out_hovel",
-          "text": "Hovel",
-          "group": "Outer",
-          "trigger": "room:Hovel"
-        },
-        {
-          "id": "out_rootcellar",
-          "text": "Root Cellar",
-          "group": "Outer",
-          "trigger": "room:Root Cellar"
-        },
-        {
-          "id": "out_tomb",
-          "text": "Tomb",
-          "group": "Outer",
-          "trigger": "room:Tomb"
-        },
-        {
-          "id": "out_tradingpost",
-          "text": "Trading Post",
-          "group": "Outer",
-          "trigger": "room:Trading Post"
-        },
-        {
-          "id": "out_shelter",
-          "text": "Shelter",
-          "group": "Outer",
-          "trigger": "room:Bomb Shelter"
+          "id": "rooms_outer",
+          "text": "Outer",
+          "group": "All drafted",
+          "trigger": "room:Toolshed && room:Shrine && room:Schoolhouse && room:Hovel && room:Root Cellar && room:Tomb && room:Trading Post && room:Bomb Shelter"
         }
       ]
     },
