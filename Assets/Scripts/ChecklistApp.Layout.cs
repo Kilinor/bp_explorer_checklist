@@ -72,14 +72,19 @@ namespace BPChecklist
 
             // status: dot at the right edge, short label to its left
             statusDot = NewImage("StatusDot", header, UiSprites.Get(UiSprites.Icon.Dot), MutedColor);
-            Place(statusDot.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-12, -14), new Vector2(8, 8));
+            Place(statusDot.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-12, -9), new Vector2(8, 8));
             statusText = NewText("Status", header, "", 11, TextAnchor.MiddleRight, MutedColor);
-            Place(statusText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-24, -9), new Vector2(120, 18));
+            Place(statusText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-24, -5), new Vector2(120, 16));
 
-            // personal best (finished runs, RTA at the Explorer Trophy)
+            // personal best (speedrun.com, or a faster run finished here), RTA at the Explorer Trophy
             pbText = NewText("PersonalBest", header, "", 12, TextAnchor.MiddleRight, MutedColor);
             pbText.fontStyle = FontStyle.Bold;
-            Place(pbText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-12, -28), new Vector2(130, 18));
+            Place(pbText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-12, -20), new Vector2(130, 16));
+
+            // world record from speedrun.com
+            wrText = NewText("WorldRecord", header, "", 11, TextAnchor.MiddleRight, MutedColor);
+            wrText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            Place(wrText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-12, -35), new Vector2(130, 15));
 
             // second line: IGT on the left, progress on the right
             igtText = NewText("Igt", header, "", 12, TextAnchor.MiddleLeft, MutedColor);

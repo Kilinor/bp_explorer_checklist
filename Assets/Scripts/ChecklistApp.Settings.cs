@@ -29,8 +29,8 @@ namespace BPChecklist
         const float PreviewHeight = 60f;
 
         GameObject settingsGo;
-        Text settingsInfo, igtInfo;
-        SwitchUi igtSwitch;
+        Text settingsInfo, igtInfo, srcInfo;
+        SwitchUi igtSwitch, srcSwitch;
         ButtonUi defaultResetBtn, clearPbBtn;
         bool defaultResetArmed, clearPbArmed;
         float defaultResetArmedUntil, clearPbArmedUntil;
@@ -48,6 +48,8 @@ namespace BPChecklist
             settingsInfo = null;
             igtInfo = null;
             igtSwitch = null;
+            srcInfo = null;
+            srcSwitch = null;
             defaultResetBtn = null;
             defaultResetArmed = false;
             clearPbBtn = null;
@@ -111,6 +113,7 @@ namespace BPChecklist
 
             BuildSaveCard(body);
             BuildTimerCard(body);
+            BuildSpeedrunComCard(body);
             BuildWatcherCard(body, "Start watcher", "Start when the step counter appears (Day 1)", "Auto start", startWatcher);
             BuildWatcherCard(body, "Stop watcher", "Stop when the trophy vanishes from the table (seen via the award title, back-dated)", "Auto stop", stopWatcher);
             BuildDangerCard(body);
@@ -197,6 +200,80 @@ namespace BPChecklist
             igtSwitch = NewSwitch(card, "Read the in-game timer", igt.Enabled, ToggleIgt);
             igtInfo = NewText("IgtInfo", card, igt.Status, 11, TextAnchor.UpperLeft, MutedColor);
             NewButton(card, "Search game memory again", ButtonColor, () => igt.Rescan(), 12);
+        }
+
+        void BuildSpeedrunComCard(Transform body)
+        {
+            var card = NewCard(body, "speedrun.com");
+            NewText("SrcNote", card, "World record and your PB for " + src.Settings.category + ". The header shows your "
+                    + "speedrun.com PB, or a faster run finished in this app.", 11, TextAnchor.UpperLeft, MutedColor);
+            srcSwitch = NewSwitch(card, "Look up WR and PB", src.Settings.enabled, () =>
+            {
+                src.SetEnabled(!src.Settings.enabled);
+                SetSwitch(srcSwitch, src.Settings.enabled);
+                UpdateTimerText();
+            });
+
+            NewText("UserLabel", card, "Your speedrun.com name", 11, TextAnchor.MiddleLeft, MutedColor);
+            var row = NewRect("UserRow", card);
+            var hlg = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hlg.spacing = 6;
+            hlg.childControlWidth = hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = false;
+            hlg.childForceExpandHeight = true;
+            var rowLe = row.gameObject.AddComponent<LayoutElement>();
+            rowLe.minHeight = rowLe.preferredHeight = 32;
+            var input = NewInputField(row, src.Settings.user, "(WR only)");
+            var save = NewButton(row, "Save", AccentFillColor, () => src.SetUser(input.text), 12);
+            save.layout.minWidth = 64f;
+
+            srcInfo = NewText("SrcInfo", card, SpeedrunComInfoText(), 11, TextAnchor.UpperLeft, MutedColor);
+            NewButton(card, "Look up now", ButtonColor, () => src.Refresh(), 12);
+        }
+
+        string SpeedrunComInfoText()
+        {
+            var r = src.Result;
+            var lines = new List<string>();
+            string board = string.IsNullOrEmpty(r.categoryName) ? src.Settings.category : r.categoryName;
+            if (!string.IsNullOrEmpty(r.subcategoryText)) board += " (" + r.subcategoryText + ")";
+            lines.Add(board);
+            lines.Add(r.wr > 0 ? "WR " + FormatTime((float)r.wr, true) + (string.IsNullOrEmpty(r.wrPlayer) ? "" : " by " + r.wrPlayer) : "WR --");
+            if (!string.IsNullOrEmpty(src.Settings.user))
+                lines.Add(r.pb > 0 ? "Your PB " + FormatTime((float)r.pb, true) + (r.pbPlace > 0 ? "  (#" + r.pbPlace + ")" : "") : "Your PB --");
+            if (pb != null)
+            {
+                bool isLocal;
+                CurrentPb(out isLocal);
+                lines.Add("Best run in this app " + FormatTime((float)pb.rta, true) + (isLocal ? "  (shown, it's faster)" : ""));
+            }
+            lines.Add(src.Status);
+            return string.Join("\n", lines.ToArray());
+        }
+
+        // single-line text box with a placeholder
+        InputField NewInputField(Transform parent, string text, string placeholderText)
+        {
+            var fieldRt = NewRect("Field", parent);
+            var fieldBg = Fill(fieldRt, BoxColor, 6f);
+            fieldRt.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
+            var input = fieldRt.gameObject.AddComponent<InputField>();
+
+            var inputText = NewText("Text", fieldRt, "", 12, TextAnchor.MiddleLeft, TextColor);
+            Stretch(inputText.rectTransform, 8, 2, 8, 2);
+            inputText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            inputText.supportRichText = false;
+
+            var placeholder = NewText("Placeholder", fieldRt, placeholderText, 12, TextAnchor.MiddleLeft, MutedColor);
+            Stretch(placeholder.rectTransform, 8, 2, 8, 2);
+            placeholder.fontStyle = FontStyle.Italic;
+
+            input.targetGraphic = fieldBg;
+            input.textComponent = inputText;
+            input.placeholder = placeholder;
+            input.lineType = InputField.LineType.SingleLine;
+            input.text = text ?? "";
+            return input;
         }
 
         void BuildWatcherCard(Transform body, string cardTitle, string description, string switchLabel, RegionWatcher w)
@@ -348,6 +425,7 @@ namespace BPChecklist
 
             if (settingsInfo != null && monitor != null) settingsInfo.text = SettingsInfoText();
             if (igtInfo != null && igt != null) igtInfo.text = igt.Status;
+            if (srcInfo != null && src != null) srcInfo.text = SpeedrunComInfoText();
 
             foreach (var ui in watcherUis)
             {
@@ -380,7 +458,7 @@ namespace BPChecklist
 
         string ClearPbLabel()
         {
-            return pb != null ? "Clear personal best (" + FormatTime((float)pb.rta, false) + ")" : "Clear personal best (none yet)";
+            return pb != null ? "Clear this app's best run (" + FormatTime((float)pb.rta, false) + ")" : "Clear this app's best run (none yet)";
         }
 
         void OnClearPbClicked()
@@ -390,7 +468,7 @@ namespace BPChecklist
             {
                 clearPbArmed = true;
                 clearPbArmedUntil = Time.unscaledTime + 3f;
-                clearPbBtn.label.text = "Tap again to clear the PB";
+                clearPbBtn.label.text = "Tap again to clear it";
                 clearPbBtn.label.color = TextColor;
                 SetFill(clearPbBtn, DangerColor);
                 return;

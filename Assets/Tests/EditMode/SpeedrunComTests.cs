@@ -1,0 +1,139 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+
+namespace BPChecklist.Tests
+{
+    // Response shapes follow speedrun.com API v1 (trimmed to the fields that are read).
+    public class SpeedrunComTests
+    {
+        const string Games = @"{""data"":[
+            {""id"":""xyz11"",""names"":{""international"":""Blue Prince Category Extensions""},""abbreviation"":""blue_prince_ce""},
+            {""id"":""k6qw8z6g"",""names"":{""international"":""Blue Prince""},""abbreviation"":""blue_prince""}],
+            ""pagination"":{""offset"":0}}";
+
+        const string Categories = @"{""data"":[
+            {""id"":""lvl1"",""name"":""Explorer%"",""type"":""per-level""},
+            {""id"":""cat100"",""name"":""Any%"",""type"":""per-game""},
+            {""id"":""catExp"",""name"":""Explorer %"",""type"":""per-game""}]}";
+
+        const string Variables = @"{""data"":[
+            {""id"":""plat"",""name"":""Platform"",""is-subcategory"":false,""scope"":{""type"":""global""},
+             ""values"":{""values"":{""pc"":{""label"":""PC""}},""default"":""pc""}},
+            {""id"":""ver"",""name"":""Version"",""is-subcategory"":true,""scope"":{""type"":""full-game""},
+             ""values"":{""values"":{""v10"":{""label"":""1.0""},""v11"":{""label"":""1.1+""}},""default"":""v11""}}]}";
+
+        const string Leaderboard = @"{""data"":{""weblink"":""https://www.speedrun.com/blue_prince"",""runs"":[
+            {""place"":1,""run"":{""id"":""r1"",""weblink"":""https://www.speedrun.com/run/r1"",
+              ""players"":[{""rel"":""user"",""id"":""u1"",""uri"":""x""}],
+              ""times"":{""primary"":""PT1H33M19S"",""primary_t"":5599,""realtime_t"":5599}}}],
+            ""players"":{""data"":[{""id"":""u1"",""names"":{""international"":""Undeleven""}}]}}}";
+
+        const string Pbs = @"{""data"":[
+            {""place"":3,""run"":{""category"":""cat100"",""level"":null,""values"":{""ver"":""v11""},""times"":{""primary_t"":3000.5},""weblink"":""a""}},
+            {""place"":9,""run"":{""category"":""catExp"",""level"":null,""values"":{""ver"":""v10""},""times"":{""primary_t"":9000},""weblink"":""b""}},
+            {""place"":14,""run"":{""category"":""catExp"",""level"":null,""values"":{""ver"":""v11"",""plat"":""pc""},""times"":{""primary_t"":10248.25},""weblink"":""c""}}]}";
+
+        [Test]
+        public void MiniJson_Reads_Nested_Values()
+        {
+            var o = MiniJson.Parse(@"{""a"":[1,2.5,-3e2],""b"":{""c"":""x\""é\n""},""d"":true,""e"":null}");
+            var a = MiniJson.Arr(o, "a");
+            Assert.AreEqual(3, a.Count);
+            Assert.AreEqual(-300.0, (double)a[2]);
+            Assert.AreEqual("x\"é\n", MiniJson.Str(MiniJson.Obj(o, "b"), "c"));
+            Assert.IsTrue(MiniJson.Bool(o, "d"));
+            Assert.IsNull(MiniJson.Str(o, "e"));
+            Assert.AreEqual(7.0, MiniJson.Num(o, "missing", 7));
+        }
+
+        [Test]
+        public void MiniJson_Rejects_Broken_Text()
+        {
+            Assert.Throws<System.FormatException>(() => MiniJson.Parse(@"{""a"":1"));
+            Assert.Throws<System.FormatException>(() => MiniJson.Parse(@"<html>rate limited</html>"));
+        }
+
+        [Test]
+        public void Picks_The_Game_By_Exact_Name()
+        {
+            Assert.AreEqual("k6qw8z6g", SpeedrunCom.PickGame(Games, "Blue Prince"));
+            Assert.AreEqual("k6qw8z6g", SpeedrunCom.PickGame(Games, "blue_prince"));
+            Assert.IsNull(SpeedrunCom.PickGame(Games, "Blue"));
+        }
+
+        [Test]
+        public void Picks_The_Full_Game_Category_Ignoring_Spaces_And_Case()
+        {
+            string name;
+            Assert.AreEqual("catExp", SpeedrunCom.PickCategory(Categories, "explorer%", out name));
+            Assert.AreEqual("Explorer %", name);
+            Assert.IsNull(SpeedrunCom.PickCategory(Categories, "Allowance%", out name));
+        }
+
+        [Test]
+        public void Subcategories_Use_Defaults_Unless_Chosen()
+        {
+            string text;
+            var def = SpeedrunCom.PickSubcategories(Variables, null, out text);
+            Assert.AreEqual(1, def.Count);                 // Platform is not a subcategory
+            Assert.AreEqual("v11", def["ver"]);
+            Assert.AreEqual("1.1+", text);
+            Assert.AreEqual("&var-ver=v11", SpeedrunCom.VarQuery(def));
+
+            var chosen = SpeedrunCom.PickSubcategories(Variables, new List<string> { "version = 1.0" }, out text);
+            Assert.AreEqual("v10", chosen["ver"]);
+            Assert.AreEqual("1.0", text);
+        }
+
+        [Test]
+        public void World_Record_Time_And_Player()
+        {
+            double t; string player, link;
+            Assert.IsTrue(SpeedrunCom.ParseWorldRecord(Leaderboard, out t, out player, out link));
+            Assert.AreEqual(5599.0, t);
+            Assert.AreEqual("Undeleven", player);
+            Assert.AreEqual("https://www.speedrun.com/run/r1", link);
+        }
+
+        [Test]
+        public void World_Record_Guest_And_Empty_Board()
+        {
+            double t; string player, link;
+            string guest = @"{""data"":{""runs"":[{""place"":1,""run"":{""players"":[{""rel"":""guest"",""name"":""Someone""}],""times"":{""primary_t"":6000}}}],""players"":{""data"":[]}}}";
+            Assert.IsTrue(SpeedrunCom.ParseWorldRecord(guest, out t, out player, out link));
+            Assert.AreEqual("Someone", player);
+            Assert.IsFalse(SpeedrunCom.ParseWorldRecord(@"{""data"":{""runs"":[]}}", out t, out player, out link));
+        }
+
+        [Test]
+        public void Personal_Best_On_The_Same_Leaderboard_Only()
+        {
+            double t; int place; string link;
+            var subs = new Dictionary<string, string> { { "ver", "v11" } };
+            Assert.IsTrue(SpeedrunCom.ParsePersonalBest(Pbs, "catExp", subs, out t, out place, out link));
+            Assert.AreEqual(10248.25, t);
+            Assert.AreEqual(14, place);
+            Assert.AreEqual("c", link);
+            Assert.IsFalse(SpeedrunCom.ParsePersonalBest(Pbs, "nope", subs, out t, out place, out link));
+        }
+
+        [Test]
+        public void Users_Match_Exactly()
+        {
+            string users = @"{""data"":[{""id"":""a1"",""names"":{""international"":""Kilinor2""}},{""id"":""b2"",""names"":{""international"":""Kilinor""}}]}";
+            Assert.AreEqual("b2", SpeedrunCom.PickUser(users, "kilinor"));
+            Assert.IsNull(SpeedrunCom.PickUser(@"{""data"":[]}", "kilinor"));
+        }
+
+        [Test]
+        public void Local_Run_Only_Wins_When_Faster()
+        {
+            bool local;
+            Assert.AreEqual(10248.0, SpeedrunCom.EffectivePb(10300, 10248, out local)); Assert.IsFalse(local);
+            Assert.AreEqual(10100.0, SpeedrunCom.EffectivePb(10100, 10248, out local)); Assert.IsTrue(local);
+            Assert.AreEqual(10248.0, SpeedrunCom.EffectivePb(0, 10248, out local));     Assert.IsFalse(local);
+            Assert.AreEqual(10100.0, SpeedrunCom.EffectivePb(10100, 0, out local));     Assert.IsTrue(local);
+            Assert.AreEqual(0.0, SpeedrunCom.EffectivePb(0, 0, out local));
+        }
+    }
+}

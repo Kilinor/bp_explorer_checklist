@@ -13,7 +13,8 @@ Copy the new `Assets/` over your project, then run `sh cleanup_stale_files.sh` f
 The window is small (340 x 580 by default, resizable); everything scales with its width.
 
 - **Header:** the run time (RTA, the official time) in large type, a status dot, the in-game time (IGT) for reference, steps done with a percentage, a progress bar, and the last split: which step, how long it took (`+3:12`) and when it finished.
-- **Personal best:** under the status, `PB 1:45:12` (RTA at the Explorer Trophy, kept in `pb.json` across resets). It turns red with how far over (`PB +0:12`) once the current run is already slower, and after the trophy shows `NEW PB` or `+0:42 vs PB`. Settings > Danger zone can clear it.
+- **Personal best:** under the status, `PB 1:45:12`: your speedrun.com PB for the category, or the best run finished in this app (RTA at the Explorer Trophy, kept in `pb.json` across resets) if that one is faster. It turns red with how far over (`PB +0:12`) once the current run is already slower, and after the trophy shows `NEW PB` or `+0:42 vs PB`. Settings > Danger zone can clear the app's own best run.
+- **World record:** under the PB, `WR 1:33:19 Undeleven`, from speedrun.com.
 - **List:** every finished step shows its split time, including the boxes on grouped lines. The current step is highlighted and counts its own time live (`+2:42`). A section heading shows `done/total`, then its finishing time in green once complete. Click a heading to collapse it; "Before the run" collapses itself when the run starts.
 - **Controls:** one wide **Start / Pause / Resume** button (green / amber / green), then icon buttons for **Next** (tick the current step), **Reset** (tap twice: it turns red and asks), the **view** toggle and **Settings**.
 - **Stream view** (view toggle) hides finished steps behind an "N completed" line and uses a pure black background for keying in OBS. The controls sit in a strip at the bottom you can crop out.
@@ -57,7 +58,12 @@ Reads the game's save (`MtHollyBlueprint.es3`) and auto-checks items that have a
 - **`Text` / `UnityEngine.UI` not found**: the Unity UI package is missing from the project. Run `python3 tools/unity_doctor.py` (editor closed) for a diagnosis, `--fix` to add the package, or install *Unity UI* in the Package Manager.
 - **`NUnit` not found in `Assets/Tests`**: the tests now compile only when the Test Framework package is installed (`tools/unity_doctor.py --fix --tests` adds it); without it they are skipped.
 
+## speedrun.com
+On start-up and every 30 minutes the app looks up the category's leaderboard on speedrun.com (API v1, read-only, no key needed): the world record, and your PB if you enter your speedrun.com name in Settings > speedrun.com. The last result is cached in `speedrun_com_cache.json`, so the header still has the numbers offline.
+
+`speedrun_com.json` holds the settings: `user`, `game` ("Blue Prince"), `category` ("Explorer%"), `refreshMinutes`, `enabled`, and `subcategories`. If the category has subcategories, the leaderboard's default is used, as on the site; to pick another, add `"Variable=Value"` entries, e.g. `["Version=1.0"]`.
+
 ## Config files
-Created in Unity's `Application.persistentDataPath` on first run (printed to the console): `checklist.json`, `progress.json`, `autotrack.json`, `event_aliases.json`, `watch_start.json`, `watch_stop.json`, `igt.json`, plus diagnostics `save_fields.txt`, `event_map.txt`, `events_log.txt`, `igt_log.txt`.
+Created in Unity's `Application.persistentDataPath` on first run (printed to the console): `checklist.json`, `progress.json`, `autotrack.json`, `event_aliases.json`, `watch_start.json`, `watch_stop.json`, `igt.json`, `speedrun_com.json`, `speedrun_com_cache.json`, plus diagnostics `save_fields.txt`, `event_map.txt`, `events_log.txt`, `igt_log.txt`.
 
 Save-reading approach based on AudioPixie's BPExplorerTracker and BAC0WL's explorer-tracker-addon.

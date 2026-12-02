@@ -103,7 +103,8 @@ namespace BPChecklist
         float segmentStart;        // run time of the latest split
         System.Diagnostics.Stopwatch rtaClock;   // running segment of the real-time clock (null while stopped/paused)
         PersonalBest pb;           // best finished run, from pb.json (null = none yet)
-        Text pbText;
+        Text pbText, wrText;
+        SpeedrunComClient src;     // world record and your PB from speedrun.com
 
         // run state
         bool running;
@@ -130,6 +131,8 @@ namespace BPChecklist
             Application.runInBackground = true; // keep timing while the game has focus
             InitWindow();
             LoadPb();
+            src = gameObject.AddComponent<SpeedrunComClient>();
+            src.Updated += UpdateTimerText;
             LoadData();
             compact = PlayerPrefs.GetInt(CompactPref, 1) == 1; // small stream layout by default
             BuildUI();
@@ -760,7 +763,8 @@ namespace BPChecklist
         void RecordFinish()
         {
             progress.finished = true;
-            progress.pbBefore = pb != null ? pb.rta : 0;
+            bool unused;
+            progress.pbBefore = CurrentPb(out unused); // what the header showed as PB: speedrun.com or a faster local run
             if (pb == null || progress.rta < pb.rta)
             {
                 pb = new PersonalBest
@@ -781,29 +785,55 @@ namespace BPChecklist
             UpdateTimerText();
         }
 
+        /// <summary>
+        /// The PB to beat: your speedrun.com PB, unless a run finished in this app was faster (isLocal). 0 = none.
+        /// </summary>
+        double CurrentPb(out bool isLocal)
+        {
+            double online = src != null && src.Settings.enabled && src.Result != null ? src.Result.pb : 0;
+            return SpeedrunCom.EffectivePb(pb != null ? pb.rta : 0, online, out isLocal);
+        }
+
         // header, under the status: "PB 1:45:12", red "PB +0:12" once this run is already slower,
-        // and after the trophy "NEW PB" or "+0:42 vs PB"
+        // and after the trophy "NEW PB" or "+0:42 vs PB"; then the world record
         void UpdatePbText()
         {
             if (pbText == null) return;
             string text;
             Color color = MutedColor;
             double now = RtaSeconds;
+            bool isLocal;
+            double best = CurrentPb(out isLocal);
 
             if (progress.finished)
             {
                 if (progress.pbBefore <= 0 || progress.rta < progress.pbBefore) { text = "NEW PB"; color = DoneColor; }
                 else { text = "+" + FormatTime((float)(progress.rta - progress.pbBefore), false) + " vs PB"; color = BadColor; }
             }
-            else if (pb != null)
+            else if (best > 0)
             {
-                if (now > pb.rta) { text = "PB +" + FormatTime((float)(now - pb.rta), false); color = BadColor; }
-                else text = "PB " + FormatTime((float)pb.rta, false);
+                if (now > best) { text = "PB +" + FormatTime((float)(now - best), false); color = BadColor; }
+                else text = "PB " + FormatTime((float)best, false);
             }
             else text = "PB  --";
 
             if (pbText.text != text) pbText.text = text;
             pbText.color = color;
+
+            if (wrText == null) return;
+            string wr = "";
+            if (src != null && src.Settings.enabled)
+            {
+                var r = src.Result;
+                wr = r != null && r.wr > 0 ? "WR " + FormatTime((float)r.wr, false) + " " + ShortName(r.wrPlayer) : "WR  --";
+            }
+            if (wrText.text != wr) wrText.text = wr;
+        }
+
+        static string ShortName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return "";
+            return name.Length <= 10 ? name : name.Substring(0, 9) + "\u2026";
         }
 
         /// <summary>The official run time: real time since the step counter appeared on Day 1.</summary>
