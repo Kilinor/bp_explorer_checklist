@@ -78,6 +78,7 @@ namespace BPChecklist
         }
 
         ChecklistDefinition def;
+        bool badChecklist;         // checklist.json gave no items: progress.json is left alone and nothing is saved
         ProgressData progress;
         string progressPath;
 
@@ -282,6 +283,7 @@ namespace BPChecklist
             progressPath = Path.Combine(dir, ProgressFile);
             Debug.Log("[BPChecklist] Data folder: " + dir);
 
+            def = null;
             string json = null;
             try
             {
@@ -305,6 +307,8 @@ namespace BPChecklist
                 Debug.LogError("[BPChecklist] Could not read checklist: " + e.Message);
             }
 
+            badChecklist = !ChecklistDefinition.IsUsable(def);
+            if (badChecklist) Debug.LogError("[BPChecklist] No items in " + defPath + ": progress will not be saved");
             if (def == null || def.sections == null)
             {
                 def = new ChecklistDefinition { title = "Checklist not found / invalid JSON" };
@@ -358,7 +362,7 @@ namespace BPChecklist
 
         void Save()
         {
-            if (progress == null) return;
+            if (progress == null || badChecklist) return;
             if (rtaClock != null) { progress.rta += rtaClock.Elapsed.TotalSeconds; rtaClock.Restart(); }
             try { File.WriteAllText(progressPath, JsonUtility.ToJson(progress, true)); }
             catch (System.Exception e) { Debug.LogWarning("[BPChecklist] Save failed: " + e.Message); }
@@ -873,6 +877,7 @@ namespace BPChecklist
             }
             else if (running) { label = "Timer running"; color = DoneColor; }
             else { label = "Waiting to start"; }
+            if (badChecklist && !resetArmed) { label = "Bad checklist"; color = BadColor; }
 
             if (label != statusText.text) statusText.text = label;
             if (statusDot != null) statusDot.color = color;

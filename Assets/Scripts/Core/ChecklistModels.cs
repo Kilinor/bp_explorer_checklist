@@ -29,6 +29,18 @@ namespace BPChecklist
     {
         public string title;
         public List<ChecklistSection> sections = new List<ChecklistSection>();
+
+        /// <summary>
+        /// False for a definition with no items, i.e. one that failed to load: progress.json must not be saved
+        /// against it, or every tick would be dropped.
+        /// </summary>
+        public static bool IsUsable(ChecklistDefinition def)
+        {
+            if (def == null || def.sections == null) return false;
+            foreach (var sec in def.sections)
+                if (sec != null && sec.items != null && sec.items.Count > 0) return true;
+            return false;
+        }
     }
 
     // ---- Run progress (saved to progress.json) ----
