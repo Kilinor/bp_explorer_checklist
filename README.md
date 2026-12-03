@@ -66,4 +66,6 @@ On start-up and every 30 minutes the app looks up the category's leaderboard on 
 ## Config files
 Created in Unity's `Application.persistentDataPath` on first run (printed to the console): `checklist.json`, `progress.json`, `autotrack.json`, `event_aliases.json`, `watch_start.json`, `watch_stop.json`, `igt.json`, `speedrun_com.json`, `speedrun_com_cache.json`, plus diagnostics `save_fields.txt`, `event_map.txt`, `events_log.txt`, `igt_log.txt`.
 
+`progress.json` and `pb.json` are written to a temporary file first, and the previous version is kept as `.bak`. If one is damaged or missing, the `.bak` is loaded and the damaged file is kept as `.corrupt`.
+
 Save-reading approach based on AudioPixie's BPExplorerTracker and BAC0WL's explorer-tracker-addon.

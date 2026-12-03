@@ -118,6 +118,27 @@ namespace BPChecklist.Tests
         }
 
         [Test]
+        public void Damaged_File_Falls_Back_To_The_Previous_Best()
+        {
+            Open().Record(Run(100));
+            Open().Record(Run(90));                 // 100 is now in pb.json.bak
+            File.WriteAllText(path, "");
+            var file = Open();
+            Assert.IsFalse(file.Unknown);
+            Assert.AreEqual(100, file.Best.rta);
+        }
+
+        [Test]
+        public void Clear_Also_Removes_The_Backup()
+        {
+            Open().Record(Run(100));
+            var file = Open();
+            file.Record(Run(90));
+            file.Clear();
+            Assert.IsNull(Open().Best);
+        }
+
+        [Test]
         public void Clear_Deletes_A_Loaded_Best()
         {
             File.WriteAllText(path, "100");

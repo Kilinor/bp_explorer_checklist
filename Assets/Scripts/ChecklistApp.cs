@@ -80,6 +80,9 @@ namespace BPChecklist
         ChecklistDefinition def;
         ProgressData progress;
         string progressPath;
+        GuardedFile<ProgressData> progressFile;
+        bool saveLocked;           // progress.json can't be read: it is left alone and nothing is saved
+        bool saveLost;             // neither progress.json nor its backup could be loaded: started empty
 
         readonly List<string> order = new List<string>();
         readonly Dictionary<string, ItemState> states = new Dictionary<string, ItemState>();
@@ -311,18 +314,15 @@ namespace BPChecklist
                 def = new ChecklistDefinition { title = "Checklist not found / invalid JSON" };
             }
 
-            // load saved progress
-            progress = null;
-            try
-            {
-                if (File.Exists(progressPath))
-                    progress = JsonUtility.FromJson<ProgressData>(File.ReadAllText(progressPath));
-            }
-            catch (System.Exception e)
-            {
-                Debug.LogWarning("[BPChecklist] Progress file unreadable, starting fresh: " + e.Message);
-            }
-            if (progress == null) progress = new ProgressData();
+            // load saved progress (a damaged file falls back to progress.json.bak)
+            progressFile = new GuardedFile<ProgressData>(progressPath,
+                text => JsonUtility.FromJson<ProgressData>(text),
+                data => JsonUtility.ToJson(data, true),
+                message => Debug.LogWarning("[BPChecklist] " + ProgressFile + ": " + message));
+            progressFile.Load();
+            saveLocked = progressFile.State == FileState.Unreadable;
+            saveLost = progressFile.Lost;
+            progress = progressFile.Value ?? new ProgressData();
             if (progress.collapsed == null) progress.collapsed = new List<string>();
 
             var saved = new Dictionary<string, ItemState>();
@@ -361,8 +361,7 @@ namespace BPChecklist
         {
             if (progress == null) return;
             if (rtaClock != null) { progress.rta += rtaClock.Elapsed.TotalSeconds; rtaClock.Restart(); }
-            try { File.WriteAllText(progressPath, JsonUtility.ToJson(progress, true)); }
-            catch (System.Exception e) { Debug.LogWarning("[BPChecklist] Save failed: " + e.Message); }
+            progressFile.Write(progress);
         }
 
         // ------------------------------------------------------------------ run start / stop
@@ -848,6 +847,8 @@ namespace BPChecklist
             string label;
             Color color = MutedColor;
             if (resetArmed) { label = "Confirm reset"; color = WarnColor; }
+            else if (saveLocked) { label = "Not saving!"; color = BadColor; }
+            else if (saveLost && !running && progress.elapsed <= 0.01f) { label = "Save damaged"; color = BadColor; }
             else if (!running && progress.elapsed > 0.01f) { label = "Paused"; color = WarnColor; }
             else if (igt != null && igt.Enabled)
             {
