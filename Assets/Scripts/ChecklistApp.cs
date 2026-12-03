@@ -447,6 +447,7 @@ namespace BPChecklist
         void OnStartPauseClicked()
         {
             if (!running && progress.elapsed <= 0.01f) { StartRun(0f); return; }
+            if (!running && !progress.finished) stopWatcher.Arm(); // resumed, maybe after a relaunch: StartRun never ran
             running = !running;
             RunStop.PlayerPaused(progress); // Pause or Resume: either way the player had stopped the clock
             if (running) { RtaResume(); progress.finished = false; }
