@@ -102,7 +102,8 @@ namespace BPChecklist
         string currentId;          // first unfinished step; its split column counts the segment live
         float segmentStart;        // run time of the latest split
         System.Diagnostics.Stopwatch rtaClock;   // running segment of the real-time clock (null while stopped/paused)
-        PersonalBest pb;           // best finished run, from pb.json (null = none yet)
+        PbFile pbFile;             // pb.json
+        PersonalBest pb { get { return pbFile.Best; } }   // best finished run (null = none yet, or unknown)
         Text pbText, wrText;
         SpeedrunComClient src;     // world record and your PB from speedrun.com
 
@@ -741,46 +742,32 @@ namespace BPChecklist
 
         void LoadPb()
         {
-            pb = null;
-            try
-            {
-                if (System.IO.File.Exists(PbPath)) pb = JsonUtility.FromJson<PersonalBest>(System.IO.File.ReadAllText(PbPath));
-            }
-            catch (System.Exception e) { Debug.LogWarning("[BPChecklist] pb.json: " + e.Message); }
-            if (pb != null && pb.rta <= 0) pb = null;
-        }
-
-        void SavePb()
-        {
-            try
-            {
-                if (pb == null) { if (System.IO.File.Exists(PbPath)) System.IO.File.Delete(PbPath); }
-                else System.IO.File.WriteAllText(PbPath, JsonUtility.ToJson(pb, true));
-            }
-            catch (System.Exception e) { Debug.LogWarning("[BPChecklist] Could not save pb.json: " + e.Message); }
+            pbFile = new PbFile(PbPath,
+                json => JsonUtility.FromJson<PersonalBest>(json),
+                best => JsonUtility.ToJson(best, true),
+                message => Debug.LogWarning("[BPChecklist] " + message));
+            pbFile.Load();
         }
 
         void RecordFinish()
         {
             progress.finished = true;
+            if (pbFile.Unknown) pbFile.Load();         // it may be readable by now
             bool unused;
             progress.pbBefore = CurrentPb(out unused); // what the header showed as PB: speedrun.com or a faster local run
-            if (pb == null || progress.rta < pb.rta)
+            // with pb.json unknown, only a run no faster than the speedrun.com PB can be judged
+            if (pbFile.Unknown && (progress.pbBefore <= 0 || progress.rta < progress.pbBefore)) progress.pbBefore = -1;
+            pbFile.Record(new PersonalBest
             {
-                pb = new PersonalBest
-                {
-                    rta = progress.rta,
-                    igt = igtDriven ? progress.elapsed : 0,
-                    date = System.DateTime.Now.ToString("yyyy-MM-dd HH:mm")
-                };
-                SavePb();
-            }
+                rta = progress.rta,
+                igt = igtDriven ? progress.elapsed : 0,
+                date = System.DateTime.Now.ToString("yyyy-MM-dd HH:mm")
+            });
         }
 
         void ClearPb()
         {
-            pb = null;
-            SavePb();
+            pbFile.Clear();
             progress.pbBefore = 0;
             UpdateTimerText();
         }
@@ -807,7 +794,8 @@ namespace BPChecklist
 
             if (progress.finished)
             {
-                if (progress.pbBefore <= 0 || progress.rta < progress.pbBefore) { text = "NEW PB"; color = DoneColor; }
+                if (progress.pbBefore < 0) text = "PB  --";   // pb.json could not be loaded: no verdict
+                else if (progress.pbBefore <= 0 || progress.rta < progress.pbBefore) { text = "NEW PB"; color = DoneColor; }
                 else { text = "+" + FormatTime((float)(progress.rta - progress.pbBefore), false) + " vs PB"; color = BadColor; }
             }
             else if (best > 0)
