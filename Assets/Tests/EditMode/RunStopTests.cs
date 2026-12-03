@@ -31,7 +31,7 @@ namespace BPChecklist.Tests
             var run = new ProgressData();
             RunStop.NewRun(run);
             RunStop.PlayerPaused(run);
-            Assert.IsFalse(RunStop.Finish(run), "must not update the PB");
+            Assert.IsFalse(RunStop.Finish(run, false), "must not update the PB");
             Assert.IsTrue(run.finished);
             Assert.IsTrue(run.wasPaused);
         }
@@ -43,7 +43,7 @@ namespace BPChecklist.Tests
             RunStop.NewRun(run);
             RunStop.PlayerPaused(run); // Pause
             RunStop.PlayerPaused(run); // Resume
-            Assert.IsFalse(RunStop.Finish(run), "must not update the PB");
+            Assert.IsFalse(RunStop.Finish(run, false), "must not update the PB");
             Assert.IsTrue(run.finished);
             Assert.IsTrue(run.wasPaused);
         }
@@ -53,9 +53,19 @@ namespace BPChecklist.Tests
         {
             var run = new ProgressData();
             RunStop.NewRun(run);
-            Assert.IsTrue(RunStop.Finish(run));
+            Assert.IsTrue(RunStop.Finish(run, false));
             Assert.IsTrue(run.finished);
             Assert.IsFalse(run.wasPaused);
+        }
+
+        [Test]
+        public void Finish_While_Stopped_Without_A_Pause_Click_Is_Unofficial()
+        {
+            var run = new ProgressData { rta = 300, elapsed = 300f }; // reloaded after a restart: clock stopped
+            Assert.IsTrue(RunStop.Accepts(false, run.finished, run.elapsed));
+            Assert.IsFalse(RunStop.Finish(run, true), "must not update the PB");
+            Assert.IsTrue(run.finished);
+            Assert.IsTrue(run.wasPaused, "the header shows it as unofficial");
         }
 
         [Test]
@@ -65,7 +75,7 @@ namespace BPChecklist.Tests
             RunStop.PlayerPaused(run);
             RunStop.NewRun(run);
             Assert.IsFalse(run.wasPaused);
-            Assert.IsTrue(RunStop.Finish(run));
+            Assert.IsTrue(RunStop.Finish(run, false));
         }
 
         [Test]
@@ -75,7 +85,7 @@ namespace BPChecklist.Tests
             RunStop.PlayerPaused(run);
             var loaded = JsonUtility.FromJson<ProgressData>(JsonUtility.ToJson(run));
             Assert.IsTrue(loaded.wasPaused);
-            Assert.IsFalse(RunStop.Finish(loaded));
+            Assert.IsFalse(RunStop.Finish(loaded, false));
         }
 
         [Test]

@@ -426,7 +426,7 @@ namespace BPChecklist
             progress.rta = stopAt;
             elapsedHistory.Clear();
             stopWatcher.Disarm();
-            if (RunStop.Finish(progress)) RecordFinish(); // an unofficial run leaves the PB alone
+            if (RunStop.Finish(progress, paused)) RecordFinish(); // an unofficial run leaves the PB alone
 
             CheckItem("fin_stop");
             UpdateTimerText();

@@ -16,9 +16,12 @@ namespace BPChecklist
 
         /// <summary>
         /// Marks the run finished. False if it is unofficial: the finish stands, but the PB must be left alone.
+        /// `paused`: the clock was stopped when the trophy was seen, with or without a Pause click (a run reloaded
+        /// after a restart).
         /// </summary>
-        public static bool Finish(ProgressData progress)
+        public static bool Finish(ProgressData progress, bool paused)
         {
+            if (paused) progress.wasPaused = true;
             progress.finished = true;
             return !progress.wasPaused;
         }

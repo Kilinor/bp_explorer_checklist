@@ -30,7 +30,7 @@ Follows the speedrun.com rules for Blue Prince / Explorer%:
 - The submitted time should still come from your video; this app is a guide.
 - The app only reads the game's memory and the screen and never changes the game, the same as an auto-splitter (which the rules allow).
 - You can always start/pause by hand with the Start button.
-- **A paused run is unofficial** (pausing invalidates it on speedrun.com). Once you press Pause, or Resume (also after restarting the app mid-run), the run stays unofficial until Reset or the next start: its finish time is still recorded and shown, marked `Unofficial (paused)`, but it never updates or replaces the PB in `pb.json`.
+- **A paused run is unofficial** (pausing invalidates it on speedrun.com). Once you press Pause, or Resume (also after restarting the app mid-run), or the trophy is seen while the clock is stopped, the run stays unofficial until Reset or the next start: its finish time is still recorded and shown, marked `Unofficial (paused)`, but it never updates or replaces the PB in `pb.json`.
 
 ### Testing IGT
 1. Start the game and this app. Open Settings: the IGT line shows what it is doing (`waiting for the game` > `searching the game's memory` > `reading`).
