@@ -109,6 +109,7 @@ namespace BPChecklist
 
         // run state
         bool running;
+        System.Diagnostics.Stopwatch sincePause; // time since the Pause button was last used to stop the clock
         bool resetArmed;
         float resetArmedUntil;
         float nextSave;
@@ -375,6 +376,7 @@ namespace BPChecklist
             progress.rta = progress.elapsed;          // real time since the game's timer started = the detection lag
             rtaClock = System.Diagnostics.Stopwatch.StartNew();
             running = true;
+            RunStop.NewRun(progress);
             nextSave = Time.unscaledTime + 10f;
             elapsedHistory.Clear();
 
@@ -409,17 +411,23 @@ namespace BPChecklist
         // Timing stops the frame the Explorer Trophy disappears after being clicked.
         void StopRun(float backdateSeconds)
         {
-            if (!running) return;
+            if (!RunStop.Accepts(running, progress.finished, progress.elapsed)) return;
+            bool paused = !running;
             running = false;
             if (igtDriven && igt != null && igt.Active) progress.elapsed = igt.TotalSeconds;
             RtaPause();
-            double stopAt = System.Math.Max(0.0, progress.rta - backdateSeconds);
-            float then = backdateSeconds > 0f ? ElapsedAt(stopAt) : -1f;
-            progress.elapsed = then >= 0f ? then : Mathf.Max(0f, progress.elapsed - backdateSeconds);
+            // paused: the clock has been standing still, so only take off what it ran after the trophy
+            double clockBack = !paused ? backdateSeconds
+                : RunStop.ClockBackdate(backdateSeconds, sincePause != null ? sincePause.Elapsed.TotalSeconds : double.MaxValue);
+            double stopAt = System.Math.Max(0.0, progress.rta - clockBack);
+            float then = !paused && backdateSeconds > 0f ? ElapsedAt(stopAt) : -1f;
+            // the game's own timer does not stop for our pause
+            float elapsedBack = paused && !(igtDriven && igt != null && igt.Active) ? (float)clockBack : backdateSeconds;
+            progress.elapsed = then >= 0f ? then : Mathf.Max(0f, progress.elapsed - elapsedBack);
             progress.rta = stopAt;
             elapsedHistory.Clear();
             stopWatcher.Disarm();
-            RecordFinish();
+            if (RunStop.Finish(progress, paused)) RecordFinish(); // an unofficial run leaves the PB alone
 
             CheckItem("fin_stop");
             UpdateTimerText();
@@ -441,7 +449,9 @@ namespace BPChecklist
         {
             if (!running && progress.elapsed <= 0.01f) { StartRun(0f); return; }
             running = !running;
-            if (running) { RtaResume(); progress.finished = false; } else RtaPause();
+            RunStop.PlayerPaused(progress); // Pause or Resume: either way the player had stopped the clock
+            if (running) { RtaResume(); progress.finished = false; }
+            else { RtaPause(); sincePause = System.Diagnostics.Stopwatch.StartNew(); }
             nextSave = Time.unscaledTime + 10f;
             UpdateTimerText();
             UpdateStartLabel();
@@ -472,6 +482,7 @@ namespace BPChecklist
             progress.rta = 0;
             progress.finished = false;
             progress.pbBefore = 0;
+            RunStop.NewRun(progress);
             foreach (var kv in states) { kv.Value.done = false; kv.Value.time = 0f; kv.Value.count = 0; }
             foreach (var kv in rows) kv.Value.toggle.SetIsOnWithoutNotify(false);
 
@@ -782,7 +793,7 @@ namespace BPChecklist
         }
 
         // header, under the status: "PB 1:45:12", red "PB +0:12" once this run is already slower,
-        // and after the trophy "NEW PB" or "+0:42 vs PB"; then the world record
+        // and after the trophy "NEW PB", "+0:42 vs PB" or "Unofficial (paused)"; then the world record
         void UpdatePbText()
         {
             if (pbText == null) return;
@@ -804,6 +815,7 @@ namespace BPChecklist
                 else text = "PB " + FormatTime((float)best, false);
             }
             else text = "PB  --";
+            if (progress.finished && progress.wasPaused) { text = "Unofficial (paused)"; color = WarnColor; }
 
             if (pbText.text != text) pbText.text = text;
             pbText.color = color;
