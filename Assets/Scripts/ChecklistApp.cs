@@ -102,6 +102,7 @@ namespace BPChecklist
         string currentId;          // first unfinished step; its split column counts the segment live
         float segmentStart;        // run time of the latest split
         System.Diagnostics.Stopwatch rtaClock;   // running segment of the real-time clock (null while stopped/paused)
+        System.Diagnostics.Stopwatch sincePause; // time since the Pause button was last used to stop the clock
         PersonalBest pb;           // best finished run, from pb.json (null = none yet)
         Text pbText, wrText;
         SpeedrunComClient src;     // world record and your PB from speedrun.com
@@ -408,13 +409,19 @@ namespace BPChecklist
         // Timing stops the frame the Explorer Trophy disappears after being clicked.
         void StopRun(float backdateSeconds)
         {
-            if (!running) return;
+            if (!RunStop.Accepts(running, progress.finished, progress.elapsed)) return;
+            bool paused = !running;
             running = false;
             if (igtDriven && igt != null && igt.Active) progress.elapsed = igt.TotalSeconds;
             RtaPause();
-            double stopAt = System.Math.Max(0.0, progress.rta - backdateSeconds);
-            float then = backdateSeconds > 0f ? ElapsedAt(stopAt) : -1f;
-            progress.elapsed = then >= 0f ? then : Mathf.Max(0f, progress.elapsed - backdateSeconds);
+            // paused: the clock has been standing still, so only take off what it ran after the trophy
+            double clockBack = !paused ? backdateSeconds
+                : RunStop.ClockBackdate(backdateSeconds, sincePause != null ? sincePause.Elapsed.TotalSeconds : double.MaxValue);
+            double stopAt = System.Math.Max(0.0, progress.rta - clockBack);
+            float then = !paused && backdateSeconds > 0f ? ElapsedAt(stopAt) : -1f;
+            // the game's own timer does not stop for our pause
+            float elapsedBack = paused && !(igtDriven && igt != null && igt.Active) ? (float)clockBack : backdateSeconds;
+            progress.elapsed = then >= 0f ? then : Mathf.Max(0f, progress.elapsed - elapsedBack);
             progress.rta = stopAt;
             elapsedHistory.Clear();
             stopWatcher.Disarm();
@@ -440,7 +447,8 @@ namespace BPChecklist
         {
             if (!running && progress.elapsed <= 0.01f) { StartRun(0f); return; }
             running = !running;
-            if (running) { RtaResume(); progress.finished = false; } else RtaPause();
+            if (running) { RtaResume(); progress.finished = false; }
+            else { RtaPause(); sincePause = System.Diagnostics.Stopwatch.StartNew(); }
             nextSave = Time.unscaledTime + 10f;
             UpdateTimerText();
             UpdateStartLabel();
