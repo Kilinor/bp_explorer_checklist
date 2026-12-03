@@ -106,7 +106,8 @@ namespace BPChecklist
         /// <summary>New run: forget the accumulated days and wait for the next start.</summary>
         public void ResetRun()
         {
-            lock (gate) { baseTimer = 0; current = 0; armed = true; sawZero = false; prevTimer = float.NaN; lastGood = float.NaN; lastSource = 0; }
+            // lastSource is kept: the timer still running from the abandoned run must not count as a new one
+            lock (gate) { baseTimer = 0; current = 0; armed = true; sawZero = false; startedPending = false; prevTimer = float.NaN; lastGood = float.NaN; }
         }
 
         /// <summary>Search the game's memory again.</summary>
