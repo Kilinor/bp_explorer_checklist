@@ -156,8 +156,7 @@ namespace BPChecklist
         void UpdateStartLabel()
         {
             if (startBtn == null) return;
-            bool resume = !running && progress.elapsed > 0.01f;
-            startBtn.label.text = running ? "Pause" : resume ? "Resume" : "Start";
+            startBtn.label.text = StartButton.Label(progress, running);
             startBtn.icon.sprite = UiSprites.Get(running ? UiSprites.Icon.Pause : UiSprites.Icon.Play);
             SetFill(startBtn, running ? PauseColor : GoColor);
             Color ink = running ? InkOnLight : TextColor;
