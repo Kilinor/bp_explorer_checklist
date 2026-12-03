@@ -102,13 +102,13 @@ namespace BPChecklist
         string currentId;          // first unfinished step; its split column counts the segment live
         float segmentStart;        // run time of the latest split
         System.Diagnostics.Stopwatch rtaClock;   // running segment of the real-time clock (null while stopped/paused)
-        System.Diagnostics.Stopwatch sincePause; // time since the Pause button was last used to stop the clock
         PersonalBest pb;           // best finished run, from pb.json (null = none yet)
         Text pbText, wrText;
         SpeedrunComClient src;     // world record and your PB from speedrun.com
 
         // run state
         bool running;
+        System.Diagnostics.Stopwatch sincePause; // time since the Pause button was last used to stop the clock
         bool resetArmed;
         float resetArmedUntil;
         float nextSave;
