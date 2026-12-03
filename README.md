@@ -61,7 +61,7 @@ Reads the game's save (`MtHollyBlueprint.es3`) and auto-checks items that have a
 ## speedrun.com
 On start-up and every 30 minutes the app looks up the category's leaderboard on speedrun.com (API v1, read-only, no key needed): the world record, and your PB if you enter your speedrun.com name in Settings > speedrun.com. The last result is cached in `speedrun_com_cache.json`, so the header still has the numbers offline.
 
-`speedrun_com.json` holds the settings: `user`, `game` ("Blue Prince"), `category` ("Explorer%"), `refreshMinutes`, `enabled`, and `subcategories`. If the category has subcategories, the leaderboard's default is used, as on the site; to pick another, add `"Variable=Value"` entries, e.g. `["Version=1.0"]`.
+`speedrun_com.json` holds the settings: `user`, `game` ("Blue Prince"), `category` ("Explorer%"), `refreshMinutes`, `enabled`, and `subcategories`. If the category has subcategories, the leaderboard's default is used, as on the site; to pick another, add `"Variable=Value"` entries, e.g. `["Version=1.0"]`. `user` must be your speedrun.com name (case doesn't matter) and `game` the game's name or abbreviation: a near match is not used.
 
 ## Config files
 Created in Unity's `Application.persistentDataPath` on first run (printed to the console): `checklist.json`, `progress.json`, `autotrack.json`, `event_aliases.json`, `watch_start.json`, `watch_stop.json`, `igt.json`, `speedrun_com.json`, `speedrun_com_cache.json`, plus diagnostics `save_fields.txt`, `event_map.txt`, `events_log.txt`, `igt_log.txt`.

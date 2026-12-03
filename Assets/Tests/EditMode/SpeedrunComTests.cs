@@ -126,6 +126,34 @@ namespace BPChecklist.Tests
         }
 
         [Test]
+        public void A_Single_Result_Must_Still_Match()
+        {
+            string users = @"{""data"":[{""id"":""a1"",""names"":{""international"":""Kilinor2""}}]}";
+            Assert.IsNull(SpeedrunCom.PickUser(users, "kilinor"));
+            Assert.AreEqual("a1", SpeedrunCom.PickUser(users, "KILINOR2"));
+
+            string games = @"{""data"":[{""id"":""xyz11"",""names"":{""international"":""Blue Prince Category Extensions""},""abbreviation"":""blue_prince_ce""}]}";
+            Assert.IsNull(SpeedrunCom.PickGame(games, "Blue Prince"));
+            Assert.AreEqual("xyz11", SpeedrunCom.PickGame(games, "blue_prince_ce"));
+        }
+
+        [Test]
+        public void Ids_Cached_Before_Exact_Matching_Are_Looked_Up_Again()
+        {
+            var old = new SrcResult { gameId = "g", userId = "u", wr = 5599, pb = 6000 };
+            SpeedrunCom.DropUnverifiedIds(old);
+            Assert.IsNull(old.gameId);
+            Assert.IsNull(old.userId);
+            Assert.AreEqual(5599.0, old.wr);          // still shown until the lookup replaces it
+            Assert.AreEqual(6000.0, old.pb);
+
+            var current = new SrcResult { gameId = "g", userId = "u", exactMatch = true };
+            SpeedrunCom.DropUnverifiedIds(current);
+            Assert.AreEqual("g", current.gameId);
+            Assert.AreEqual("u", current.userId);
+        }
+
+        [Test]
         public void Local_Run_Only_Wins_When_Faster()
         {
             bool local;
