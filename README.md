@@ -38,6 +38,8 @@ Follows the speedrun.com rules for Blue Prince / Explorer%:
 3. Linux/Proton: reading another process needs `sudo sysctl kernel.yama.ptrace_scope=0` (or run both as the same user with that allowed).
 4. If the log shows candidates but the number is wrong, adjust `timerOffset` in `igt.json`.
 
+The header shows `IGT error` when the game's memory can't be read (permissions), when `StatsLogger` no longer has `_recordTimer` (the log then lists its fields), or when a run has been timed for a minute without `StatsLogger` being found.
+
 ### Stop watcher
 **Stop: screen watcher** on the "THE EXPLORER'S TROPHY" title of the award screen. The moment that ends the run, the trophy vanishing from the table, can't be watched directly: the trophy sits in whichever room was drafted last. The award screen that follows always plays out the same way, so the watcher waits for its title to settle and the stop is back-dated by the gap between the two, **2.42 s** (`backdateSeconds` in `watch_stop.json`). Measured frame by frame on three run videos at 30 fps: 71 frames in the Morning Room, 74 in the Throne Room and 73 in the Vestibule (the differences come from how long the shrinking trophy stays visible). 2.42 s is the average, and all three runs stop within about 0.05 s of the real frame.
 

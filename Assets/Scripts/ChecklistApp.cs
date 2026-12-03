@@ -851,10 +851,16 @@ namespace BPChecklist
             rtaClock = null;
         }
 
+        float noClassSince = -1f;
+
         // One short dot + label in the stream header; full IGT messages stay in Settings.
         void UpdateStatusLine()
         {
             if (statusText == null) return;
+
+            // how long a run has been timed without the IGT reader finding the game's timer class
+            if (!running || igt == null || !IgtHealth.ClassMissing(igt.State)) noClassSince = -1f;
+            else if (noClassSince < 0f) noClassSince = Time.unscaledTime;
 
             string label;
             Color color = MutedColor;
@@ -864,13 +870,11 @@ namespace BPChecklist
             else if (!running && progress.elapsed > 0.01f) { label = "Paused"; color = WarnColor; }
             else if (igt != null && igt.Enabled)
             {
-                string status = igt.Status ?? "";
-                if (status.Contains("error")) { label = "IGT error"; color = BadColor; }
-                else if (status.Contains("waiting for the game")) { label = "Waiting for game"; }
-                else if (status.Contains("searching") || status.Contains("not found")) { label = "Finding IGT"; color = WarnColor; }
-                else if (status.Contains("reading")) { label = "IGT live"; color = DoneColor; }
-                else if (status.Contains("off")) { label = "IGT off"; }
-                else { label = "IGT standby"; }
+                IgtState state = IgtHealth.Shown(igt.State, noClassSince < 0f ? 0f : Time.unscaledTime - noClassSince);
+                label = IgtHealth.Label(state);
+                if (state == IgtState.Error) color = BadColor;
+                else if (state == IgtState.Searching) color = WarnColor;
+                else if (state == IgtState.Reading) color = DoneColor;
             }
             else if (running) { label = "Timer running"; color = DoneColor; }
             else { label = "Waiting to start"; }
