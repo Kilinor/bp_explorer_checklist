@@ -88,6 +88,20 @@ namespace BPChecklist.Tests
         }
 
         [Test]
+        public void Locked_Backup_Is_Loaded_Again_Before_Recording()
+        {
+            File.WriteAllText(path + ".bak", "100");
+            PbFile file;
+            using (new FileStream(path + ".bak", FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                file = Open();
+            Assert.IsTrue(file.Unknown);
+
+            Assert.IsFalse(file.Record(Run(500)));   // slower than the best in the backup
+            Assert.AreEqual(100, file.Best.rta);
+            Assert.AreEqual("100", File.ReadAllText(path + ".bak"));
+        }
+
+        [Test]
         public void Empty_File_Is_Copied_Aside_Before_Writing()
         {
             File.WriteAllText(path, "");

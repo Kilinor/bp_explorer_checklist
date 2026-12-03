@@ -7,7 +7,8 @@ namespace BPChecklist
 
     /// <summary>
     /// A user data file that is written atomically and read with its .bak as a fallback. A file that can't be read
-    /// is never written over; one with bad contents is moved aside (.corrupt) before the next write.
+    /// (the .bak too, when it is needed) is never written over; one with bad contents is moved aside (.corrupt)
+    /// before the next write.
     /// </summary>
     public class GuardedFile<T> where T : class
     {
@@ -28,7 +29,7 @@ namespace BPChecklist
         /// <summary>What was loaded or last written, possibly from the backup; null if there is nothing.</summary>
         public T Value { get; private set; }
 
-        /// <summary>State of the main file (not the backup).</summary>
+        /// <summary>State of the main file; also Unreadable if the backup was needed and could not be read.</summary>
         public FileState State { get; private set; }
 
         /// <summary>There is saved data on disk, but neither the file nor its backup could be loaded.</summary>
@@ -49,7 +50,10 @@ namespace BPChecklist
 
             string backup = SafeFile.BackupPath(path);
             if (Value != null || !File.Exists(backup)) return;
-            backupBad = Read(backup, out value) != FileState.Ok;
+            FileState backupState = Read(backup, out value);
+            // it may be fine, only held for now: nothing may be written or moved until it has been read
+            if (backupState == FileState.Unreadable) State = FileState.Unreadable;
+            backupBad = backupState == FileState.Corrupt;
             Value = value;
             if (value != null) Warn("using the backup " + Path.GetFileName(backup));
         }

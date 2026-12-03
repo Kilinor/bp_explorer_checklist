@@ -108,6 +108,40 @@ namespace BPChecklist.Tests
             Assert.AreEqual("more junk", File.ReadAllText(bak + ".corrupt"));
         }
 
+        // the main file holds no value and the backup is held by another program while loading
+        void Load_With_Locked_Backup_Leaves_Both_Files_Alone(string primary)
+        {
+            if (primary != null) File.WriteAllText(path, primary);
+            File.WriteAllText(bak, "ok:good");
+            GuardedFile<string> file;
+            using (new FileStream(bak, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                file = Open();
+
+            Assert.AreEqual(FileState.Unreadable, file.State);
+            Assert.IsTrue(file.Lost);
+            Assert.IsFalse(file.Write("ok:empty"));                // still refused once it is free again
+            Assert.AreEqual("ok:good", File.ReadAllText(bak));
+            Assert.IsFalse(File.Exists(bak + ".corrupt"));
+            Assert.IsFalse(File.Exists(path + ".corrupt"));
+            Assert.AreEqual(primary != null, File.Exists(path));
+            if (primary != null) Assert.AreEqual(primary, File.ReadAllText(path));
+
+            file.Load();                                           // a later load gets the data back
+            Assert.AreEqual("ok:good", file.Value);
+        }
+
+        [Test]
+        public void Locked_Backup_With_Missing_File_Is_Not_Written_Over()
+        {
+            Load_With_Locked_Backup_Leaves_Both_Files_Alone(null);
+        }
+
+        [Test]
+        public void Locked_Backup_With_Damaged_File_Is_Not_Written_Over()
+        {
+            Load_With_Locked_Backup_Leaves_Both_Files_Alone("junk");
+        }
+
         [Test]
         public void Unreadable_File_Is_Not_Written_Over()
         {
