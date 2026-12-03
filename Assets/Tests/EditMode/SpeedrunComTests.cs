@@ -142,8 +142,15 @@ namespace BPChecklist.Tests
         {
             var old = new SrcResult
             {
-                gameId = "g", userId = "u", wr = 5599, wrPlayer = "A", wrLink = "w",
-                pb = 6000, pbPlace = 3, pbLink = "p", fetched = "2026-12-01 10:00"
+                gameId = "g",
+                userId = "u",
+                wr = 5599,
+                wrPlayer = "A",
+                wrLink = "w",
+                pb = 6000,
+                pbPlace = 3,
+                pbLink = "p",
+                fetched = "2026-12-01 10:00"
             };
             SpeedrunCom.DropUnverified(old);
             Assert.IsNull(old.gameId);
