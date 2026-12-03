@@ -79,6 +79,7 @@ namespace BPChecklist
             // personal best (speedrun.com, or a faster run finished here), RTA at the Explorer Trophy
             pbText = NewText("PersonalBest", header, "", 12, TextAnchor.MiddleRight, MutedColor);
             pbText.fontStyle = FontStyle.Bold;
+            pbText.horizontalOverflow = HorizontalWrapMode.Overflow; // "Unofficial (paused)" must not wrap
             Place(pbText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-12, -20), new Vector2(130, 16));
 
             // world record from speedrun.com

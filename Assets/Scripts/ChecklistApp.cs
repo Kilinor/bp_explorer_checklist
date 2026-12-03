@@ -375,6 +375,7 @@ namespace BPChecklist
             progress.rta = progress.elapsed;          // real time since the game's timer started = the detection lag
             rtaClock = System.Diagnostics.Stopwatch.StartNew();
             running = true;
+            RunStop.NewRun(progress);
             nextSave = Time.unscaledTime + 10f;
             elapsedHistory.Clear();
 
@@ -425,7 +426,7 @@ namespace BPChecklist
             progress.rta = stopAt;
             elapsedHistory.Clear();
             stopWatcher.Disarm();
-            RecordFinish();
+            if (RunStop.Finish(progress)) RecordFinish(); // an unofficial run leaves the PB alone
 
             CheckItem("fin_stop");
             UpdateTimerText();
@@ -447,6 +448,7 @@ namespace BPChecklist
         {
             if (!running && progress.elapsed <= 0.01f) { StartRun(0f); return; }
             running = !running;
+            RunStop.PlayerPaused(progress); // Pause or Resume: either way the player had stopped the clock
             if (running) { RtaResume(); progress.finished = false; }
             else { RtaPause(); sincePause = System.Diagnostics.Stopwatch.StartNew(); }
             nextSave = Time.unscaledTime + 10f;
@@ -479,6 +481,7 @@ namespace BPChecklist
             progress.rta = 0;
             progress.finished = false;
             progress.pbBefore = 0;
+            RunStop.NewRun(progress);
             foreach (var kv in states) { kv.Value.done = false; kv.Value.time = 0f; kv.Value.count = 0; }
             foreach (var kv in rows) kv.Value.toggle.SetIsOnWithoutNotify(false);
 
@@ -803,7 +806,7 @@ namespace BPChecklist
         }
 
         // header, under the status: "PB 1:45:12", red "PB +0:12" once this run is already slower,
-        // and after the trophy "NEW PB" or "+0:42 vs PB"; then the world record
+        // and after the trophy "NEW PB", "+0:42 vs PB" or "Unofficial (paused)"; then the world record
         void UpdatePbText()
         {
             if (pbText == null) return;
@@ -824,6 +827,7 @@ namespace BPChecklist
                 else text = "PB " + FormatTime((float)best, false);
             }
             else text = "PB  --";
+            if (progress.finished && progress.wasPaused) { text = "Unofficial (paused)"; color = WarnColor; }
 
             if (pbText.text != text) pbText.text = text;
             pbText.color = color;

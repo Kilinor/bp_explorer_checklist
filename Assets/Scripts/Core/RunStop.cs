@@ -2,9 +2,27 @@ using System;
 
 namespace BPChecklist
 {
-    /// <summary>Rules for ending a run when the trophy is seen.</summary>
+    /// <summary>
+    /// Rules for ending a run when the trophy is seen. Pausing invalidates a run on speedrun.com, so a run the player
+    /// paused at any point is unofficial.
+    /// </summary>
     public static class RunStop
     {
+        /// <summary>A start or a reset: the new run has not been paused.</summary>
+        public static void NewRun(ProgressData progress) { progress.wasPaused = false; }
+
+        /// <summary>The player used Pause or Resume. It stays set until the next run.</summary>
+        public static void PlayerPaused(ProgressData progress) { progress.wasPaused = true; }
+
+        /// <summary>
+        /// Marks the run finished. False if it is unofficial: the finish stands, but the PB must be left alone.
+        /// </summary>
+        public static bool Finish(ProgressData progress)
+        {
+            progress.finished = true;
+            return !progress.wasPaused;
+        }
+
         /// <summary>
         /// A running run ends, and so does a paused one: the stop watcher fires only once, so the finish would be lost.
         /// </summary>

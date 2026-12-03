@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using UnityEngine;
 
 namespace BPChecklist.Tests
 {
@@ -22,6 +23,59 @@ namespace BPChecklist.Tests
         {
             Assert.IsFalse(RunStop.Accepts(false, false, 0f));
             Assert.IsFalse(RunStop.Accepts(false, true, 100f));
+        }
+
+        [Test]
+        public void Pause_Then_Finish_Is_Unofficial()
+        {
+            var run = new ProgressData();
+            RunStop.NewRun(run);
+            RunStop.PlayerPaused(run);
+            Assert.IsFalse(RunStop.Finish(run), "must not update the PB");
+            Assert.IsTrue(run.finished);
+            Assert.IsTrue(run.wasPaused);
+        }
+
+        [Test]
+        public void Pause_Resume_Then_Finish_Is_Unofficial()
+        {
+            var run = new ProgressData();
+            RunStop.NewRun(run);
+            RunStop.PlayerPaused(run); // Pause
+            RunStop.PlayerPaused(run); // Resume
+            Assert.IsFalse(RunStop.Finish(run), "must not update the PB");
+            Assert.IsTrue(run.finished);
+            Assert.IsTrue(run.wasPaused);
+        }
+
+        [Test]
+        public void Unpaused_Finish_Counts_For_The_Pb()
+        {
+            var run = new ProgressData();
+            RunStop.NewRun(run);
+            Assert.IsTrue(RunStop.Finish(run));
+            Assert.IsTrue(run.finished);
+            Assert.IsFalse(run.wasPaused);
+        }
+
+        [Test]
+        public void New_Run_Or_Reset_Clears_The_Pause_Flag()
+        {
+            var run = new ProgressData();
+            RunStop.PlayerPaused(run);
+            RunStop.NewRun(run);
+            Assert.IsFalse(run.wasPaused);
+            Assert.IsTrue(RunStop.Finish(run));
+        }
+
+        [Test]
+        public void Pause_Flag_Survives_A_Save_And_Reload()
+        {
+            var run = new ProgressData();
+            RunStop.PlayerPaused(run);
+            var loaded = JsonUtility.FromJson<ProgressData>(JsonUtility.ToJson(run));
+            Assert.IsTrue(loaded.wasPaused);
+            Assert.IsFalse(RunStop.Finish(loaded));
         }
 
         [Test]

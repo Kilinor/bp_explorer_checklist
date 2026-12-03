@@ -13,7 +13,7 @@ Copy the new `Assets/` over your project, then run `sh cleanup_stale_files.sh` f
 The window is small (340 x 580 by default, resizable); everything scales with its width.
 
 - **Header:** the run time (RTA, the official time) in large type, a status dot, the in-game time (IGT) for reference, steps done with a percentage, a progress bar, and the last split: which step, how long it took (`+3:12`) and when it finished.
-- **Personal best:** under the status, `PB 1:45:12`: your speedrun.com PB for the category, or the best run finished in this app (RTA at the Explorer Trophy, kept in `pb.json` across resets) if that one is faster. It turns red with how far over (`PB +0:12`) once the current run is already slower, and after the trophy shows `NEW PB` or `+0:42 vs PB`. Settings > Danger zone can clear the app's own best run.
+- **Personal best:** under the status, `PB 1:45:12`: your speedrun.com PB for the category, or the best run finished in this app (RTA at the Explorer Trophy, kept in `pb.json` across resets) if that one is faster. It turns red with how far over (`PB +0:12`) once the current run is already slower, and after the trophy shows `NEW PB`, `+0:42 vs PB` or, if the run was paused, `Unofficial (paused)`. Settings > Danger zone can clear the app's own best run.
 - **World record:** under the PB, `WR 1:33:19 Undeleven`, from speedrun.com.
 - **List:** every finished step shows its split time, including the boxes on grouped lines. The current step is highlighted and counts its own time live (`+2:42`). A section heading shows `done/total`, then its finishing time in green once complete. Click a heading to collapse it; "Before the run" collapses itself when the run starts.
 - **Controls:** one wide **Start / Pause / Resume** button (green / amber / green), then icon buttons for **Next** (tick the current step), **Reset** (tap twice: it turns red and asks), the **view** toggle and **Settings**.
@@ -30,6 +30,7 @@ Follows the speedrun.com rules for Blue Prince / Explorer%:
 - The submitted time should still come from your video; this app is a guide.
 - The app only reads the game's memory and the screen and never changes the game, the same as an auto-splitter (which the rules allow).
 - You can always start/pause by hand with the Start button.
+- **A paused run is unofficial** (pausing invalidates it on speedrun.com). Once you press Pause, or Resume (also after restarting the app mid-run), the run stays unofficial until Reset or the next start: its finish time is still recorded and shown, marked `Unofficial (paused)`, but it never updates or replaces the PB in `pb.json`.
 
 ### Testing IGT
 1. Start the game and this app. Open Settings: the IGT line shows what it is doing (`waiting for the game` > `searching the game's memory` > `reading`).
