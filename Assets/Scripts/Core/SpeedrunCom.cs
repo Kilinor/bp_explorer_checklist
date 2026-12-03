@@ -211,14 +211,17 @@ namespace BPChecklist
         }
 
         /// <summary>
-        /// A cache written before names had to match exactly may hold someone else's ids: forget them, so that they
-        /// are looked up again. The cached times are kept until then.
+        /// A cache written before names had to match exactly may hold another player's or game's ids and times:
+        /// forget them all, so that nothing is shown until they are looked up again.
         /// </summary>
-        public static void DropUnverifiedIds(SrcResult cached)
+        public static void DropUnverified(SrcResult cached)
         {
             if (cached.exactMatch) return;
             cached.gameId = null;
             cached.userId = null;
+            cached.wr = 0; cached.wrPlayer = ""; cached.wrLink = "";
+            cached.pb = 0; cached.pbPlace = 0; cached.pbLink = "";
+            cached.fetched = "";
         }
 
         /// <summary>The user's personal best on one leaderboard: category, full game, and the chosen subcategories.</summary>

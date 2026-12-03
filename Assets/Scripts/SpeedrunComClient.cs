@@ -37,7 +37,7 @@ namespace BPChecklist
             if (Settings.subcategories == null) Settings.subcategories = new List<string>();
             if (!File.Exists(SettingsPath)) Save(SettingsPath, Settings); // so it can be edited by hand
             Result = Load<SrcResult>(CachePath) ?? new SrcResult();
-            SpeedrunCom.DropUnverifiedIds(Result);
+            SpeedrunCom.DropUnverified(Result);
             Status = Settings.enabled
                 ? (string.IsNullOrEmpty(Result.fetched) ? "Not looked up yet" : "Cached from " + Result.fetched)
                 : "Off";

@@ -138,19 +138,30 @@ namespace BPChecklist.Tests
         }
 
         [Test]
-        public void Ids_Cached_Before_Exact_Matching_Are_Looked_Up_Again()
+        public void A_Cache_From_Before_Exact_Matching_Is_Forgotten()
         {
-            var old = new SrcResult { gameId = "g", userId = "u", wr = 5599, pb = 6000 };
-            SpeedrunCom.DropUnverifiedIds(old);
+            var old = new SrcResult
+            {
+                gameId = "g", userId = "u", wr = 5599, wrPlayer = "A", wrLink = "w",
+                pb = 6000, pbPlace = 3, pbLink = "p", fetched = "2026-12-01 10:00"
+            };
+            SpeedrunCom.DropUnverified(old);
             Assert.IsNull(old.gameId);
             Assert.IsNull(old.userId);
-            Assert.AreEqual(5599.0, old.wr);          // still shown until the lookup replaces it
-            Assert.AreEqual(6000.0, old.pb);
+            Assert.AreEqual(0.0, old.wr);             // may be another game's
+            Assert.AreEqual("", old.wrPlayer);
+            Assert.AreEqual("", old.wrLink);
+            Assert.AreEqual(0.0, old.pb);             // may be another player's
+            Assert.AreEqual(0, old.pbPlace);
+            Assert.AreEqual("", old.pbLink);
+            Assert.AreEqual("", old.fetched);         // nothing cached is left to date
 
-            var current = new SrcResult { gameId = "g", userId = "u", exactMatch = true };
-            SpeedrunCom.DropUnverifiedIds(current);
+            var current = new SrcResult { gameId = "g", userId = "u", wr = 5599, pb = 6000, exactMatch = true };
+            SpeedrunCom.DropUnverified(current);
             Assert.AreEqual("g", current.gameId);
             Assert.AreEqual("u", current.userId);
+            Assert.AreEqual(5599.0, current.wr);
+            Assert.AreEqual(6000.0, current.pb);
         }
 
         [Test]
