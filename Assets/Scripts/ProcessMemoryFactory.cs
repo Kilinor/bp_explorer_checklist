@@ -8,13 +8,18 @@ namespace BPChecklist
     /// <summary>Opens another process for reading. Windows: ReadProcessMemory. Linux: /proc/PID/mem (works for Proton games).</summary>
     public static class ProcessMemoryFactory
     {
-        public static IProcessMemory Open(string processName, out string error)
+        /// <summary>
+        /// Null on failure: <paramref name="error"/> says why, <paramref name="notRunning"/> that there is simply no
+        /// such process (yet).
+        /// </summary>
+        public static IProcessMemory Open(string processName, out string error, out bool notRunning)
         {
             error = null;
+            notRunning = false;
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-            return WinProcessMemory.Open(processName, out error);
+            return WinProcessMemory.Open(processName, out error, out notRunning);
 #elif UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
-            return LinuxProcessMemory.Open(processName, out error);
+            return LinuxProcessMemory.Open(processName, out error, out notRunning);
 #else
             error = "reading game memory is only implemented for Windows and Linux";
             return null;
@@ -48,13 +53,14 @@ namespace BPChecklist
 
             WinProcessMemory(IntPtr h, int pid) { handle = h; Pid = pid; }
 
-            public static IProcessMemory Open(string processName, out string error)
+            public static IProcessMemory Open(string processName, out string error, out bool notRunning)
             {
                 error = null;
+                notRunning = false;
                 System.Diagnostics.Process[] procs;
                 try { procs = System.Diagnostics.Process.GetProcessesByName(processName); }
                 catch (Exception e) { error = e.Message; return null; }
-                if (procs.Length == 0) { error = "not running"; return null; }
+                if (procs.Length == 0) { error = "not running"; notRunning = true; return null; }
 
                 int pid = procs[0].Id;
                 IntPtr h = OpenProcess(0x0410 /* QUERY_INFORMATION | VM_READ */, false, pid);
@@ -118,12 +124,13 @@ namespace BPChecklist
 
             LinuxProcessMemory(int fd, int pid) { this.fd = fd; Pid = pid; }
 
-            public static IProcessMemory Open(string processName, out string error)
+            public static IProcessMemory Open(string processName, out string error, out bool notRunning)
             {
                 error = null;
+                notRunning = false;
                 string seen;
                 int pid = FindPid(processName, out seen);
-                if (pid <= 0) { error = "not running" + seen; return null; }
+                if (pid <= 0) { error = "not running" + seen; notRunning = true; return null; }
 
                 int fd = open("/proc/" + pid + "/mem", 0 /* O_RDONLY */);
                 if (fd < 0)
