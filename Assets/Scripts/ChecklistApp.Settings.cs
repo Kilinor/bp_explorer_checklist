@@ -501,7 +501,7 @@ namespace BPChecklist
             try
             {
                 File.Delete(Path.Combine(Application.persistentDataPath, DefinitionFile));
-                if (progressPath != null) File.Delete(progressPath);
+                if (progressPath != null) SafeFile.Delete(progressPath);
             }
             catch (System.Exception e)
             {

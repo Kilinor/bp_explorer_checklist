@@ -88,6 +88,20 @@ namespace BPChecklist.Tests
         }
 
         [Test]
+        public void Locked_Backup_Is_Loaded_Again_Before_Recording()
+        {
+            File.WriteAllText(path + ".bak", "100");
+            PbFile file;
+            using (new FileStream(path + ".bak", FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                file = Open();
+            Assert.IsTrue(file.Unknown);
+
+            Assert.IsFalse(file.Record(Run(500)));   // slower than the best in the backup
+            Assert.AreEqual(100, file.Best.rta);
+            Assert.AreEqual("100", File.ReadAllText(path + ".bak"));
+        }
+
+        [Test]
         public void Empty_File_Is_Copied_Aside_Before_Writing()
         {
             File.WriteAllText(path, "");
@@ -115,6 +129,27 @@ namespace BPChecklist.Tests
         {
             File.WriteAllText(path, "0");
             Assert.IsTrue(Open().Unknown);
+        }
+
+        [Test]
+        public void Damaged_File_Falls_Back_To_The_Previous_Best()
+        {
+            Open().Record(Run(100));
+            Open().Record(Run(90));                 // 100 is now in pb.json.bak
+            File.WriteAllText(path, "");
+            var file = Open();
+            Assert.IsFalse(file.Unknown);
+            Assert.AreEqual(100, file.Best.rta);
+        }
+
+        [Test]
+        public void Clear_Also_Removes_The_Backup()
+        {
+            Open().Record(Run(100));
+            var file = Open();
+            file.Record(Run(90));
+            file.Clear();
+            Assert.IsNull(Open().Best);
         }
 
         [Test]
