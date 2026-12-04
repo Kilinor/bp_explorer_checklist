@@ -27,6 +27,9 @@ namespace BPChecklist
         float nextRefresh;
         float lastStarted = -999f;
         string body, error;   // last request
+        string lookupUser;    // the name the lookup in progress started with
+
+        bool NameChanged { get { return Settings.user != lookupUser; } }
 
         static string SettingsPath { get { return Path.Combine(Application.persistentDataPath, "speedrun_com.json"); } }
         static string CachePath { get { return Path.Combine(Application.persistentDataPath, "speedrun_com_cache.json"); } }
@@ -84,6 +87,7 @@ namespace BPChecklist
         IEnumerator Lookup()
         {
             Busy = true;
+            lookupUser = Settings.user;
             lastStarted = Time.unscaledTime;
             float minutes = Mathf.Max(5f, Settings.refreshMinutes);
             nextRefresh = Time.unscaledTime + minutes * 60f;
@@ -134,7 +138,7 @@ namespace BPChecklist
             yield return Get(SpeedrunCom.LeaderboardUrl(r.gameId, r.categoryId, r.varQuery));
             double wr = 0; string wrPlayer = "", wrLink = "";
             bool gotWr = Parse(() => SpeedrunCom.ParseWorldRecord(body, out wr, out wrPlayer, out wrLink));
-            if (error != null) { Finish(error); yield break; }
+            if (error != null || NameChanged) { Finish(error); yield break; }
             if (gotWr) { r.wr = wr; r.wrPlayer = wrPlayer; r.wrLink = wrLink; }
             else { r.wr = 0; r.wrPlayer = ""; r.wrLink = ""; }
 
@@ -150,6 +154,7 @@ namespace BPChecklist
                 if (string.IsNullOrEmpty(r.userId) || r.forUser != Settings.user)
                 {
                     yield return Get(SpeedrunCom.UserLookupUrl(Settings.user));
+                    if (NameChanged) { Finish(error); yield break; }
                     string userId = Parse(() => SpeedrunCom.PickUser(body, Settings.user));
                     if (userId == null)
                     {
@@ -164,7 +169,7 @@ namespace BPChecklist
                 yield return Get(SpeedrunCom.PersonalBestsUrl(r.userId, r.gameId));
                 double pb = 0; int place = 0; string pbLink = "";
                 bool gotPb = Parse(() => SpeedrunCom.ParsePersonalBest(body, r.categoryId, subs, out pb, out place, out pbLink));
-                if (error != null) { Finish(error); yield break; }
+                if (error != null || NameChanged) { Finish(error); yield break; }
                 r.pb = gotPb ? pb : 0;
                 r.pbPlace = gotPb ? place : 0;
                 r.pbLink = gotPb ? pbLink : "";
@@ -179,6 +184,15 @@ namespace BPChecklist
 
         void Finish(string status, bool ok = false)
         {
+            if (NameChanged)
+            {
+                // this outcome is for the old name: drop it and leave the retry SetUser scheduled
+                Status = "Looking up shortly";
+                Busy = false;
+                if (Updated != null) Updated();
+                return;
+            }
+
             Status = ok ? status : status + (string.IsNullOrEmpty(Result.fetched) ? "" : "  (showing " + Result.fetched + ")");
             if (!ok) nextRefresh = Time.unscaledTime + 5f * 60f; // try again sooner after a failure
             Busy = false;
