@@ -358,8 +358,7 @@ namespace BPChecklist
                 }
             }
 
-            progress.items = new List<ItemState>();
-            foreach (var id in order) progress.items.Add(states[id]);
+            progress.ListItems(order, states);
         }
 
         void Save()
@@ -488,6 +487,7 @@ namespace BPChecklist
             progress.finished = false;
             progress.pbBefore = 0;
             RunStop.NewRun(progress);
+            progress.DropUnlisted(states);
             foreach (var kv in states) { kv.Value.done = false; kv.Value.time = 0f; kv.Value.count = 0; }
             foreach (var kv in rows) kv.Value.toggle.SetIsOnWithoutNotify(false);
 
