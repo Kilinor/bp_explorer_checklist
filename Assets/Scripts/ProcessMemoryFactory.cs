@@ -16,9 +16,10 @@ namespace BPChecklist
         {
             error = null;
             notRunning = false;
-#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            // the editor runs on its host OS whatever the build target is
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
             return WinProcessMemory.Open(processName, out error, out notRunning);
-#elif UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+#elif UNITY_EDITOR_LINUX || (UNITY_STANDALONE_LINUX && !UNITY_EDITOR)
             return LinuxProcessMemory.Open(processName, out error, out notRunning);
 #else
             error = "reading game memory is only implemented for Windows and Linux";
@@ -26,7 +27,7 @@ namespace BPChecklist
 #endif
         }
 
-#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
         sealed class WinProcessMemory : IProcessMemory
         {
             [StructLayout(LayoutKind.Sequential)]
@@ -112,7 +113,7 @@ namespace BPChecklist
         }
 #endif
 
-#if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+#if UNITY_EDITOR_LINUX || (UNITY_STANDALONE_LINUX && !UNITY_EDITOR)
         sealed class LinuxProcessMemory : IProcessMemory
         {
             [DllImport("libc", SetLastError = true)] static extern int open(string path, int flags);
