@@ -143,6 +143,10 @@ namespace BPChecklist
         float nextSample;
         float calibrateAt = -1f;
         bool windowFound;
+        byte[] captureBuf;
+        float[] grayBuf;
+        float[] resampleBuf;
+        Color32[] previewBuf;
 
         // ------------------------------------------------------------------ public API
 
@@ -314,7 +318,14 @@ namespace BPChecklist
         // bilinear resize, so a reference taken at one window size still matches at another
         static float[] Resample(float[] src, int sw, int sh, int dw, int dh)
         {
-            var dst = new float[dw * dh];
+            float[] dst = null;
+            return Resample(src, sw, sh, dw, dh, ref dst);
+        }
+
+        static float[] Resample(float[] src, int sw, int sh, int dw, int dh, ref float[] dst)
+        {
+            int count = dw * dh;
+            if (dst == null || dst.Length != count) dst = new float[count];
             for (int y = 0; y < dh; y++)
             {
                 float fy = Mathf.Clamp((y + 0.5f) * sh / dh - 0.5f, 0f, sh - 1);
@@ -357,6 +368,11 @@ namespace BPChecklist
                 Status = "off";
                 return;
             }
+            if (!armed && !PreviewActive)
+            {
+                Status = "idle";
+                return;
+            }
 
             if (Time.unscaledTime < nextSample) return;
             nextSample = Time.unscaledTime + Mathf.Max(0.02f, settings.sampleSeconds);
@@ -381,7 +397,7 @@ namespace BPChecklist
                 return;
             }
 
-            float[] live = ToGray(bgra, w, h);
+            float[] live = ToGray(bgra, w, h, ref grayBuf);
             if (refW != w || refH != h)
             {
                 // a different window size: fine as long as the box has the same shape
@@ -392,7 +408,7 @@ namespace BPChecklist
                     Status = "box shape changed (" + w + "x" + h + " vs reference " + refW + "x" + refH + ") - calibrate again";
                     return;
                 }
-                live = Resample(live, w, h, refW, refH);
+                live = Resample(live, w, h, refW, refH, ref resampleBuf);
             }
 
             if (mask != null)
@@ -443,11 +459,15 @@ namespace BPChecklist
             else if (Mode == WatchMode.Appear) state = stage == 1 ? "armed, waiting for it to appear" : "waiting for it to disappear first";
             else state = stage == 1 ? "seen, waiting for it to disappear" : "waiting to see it";
 
-            Status = state + string.Format("  |  match {0:0.00} (needs {1:0.00})", Score, settings.threshold)
-                   + (UsingBuiltInReference ? "  |  built-in reference" : "")
-                   + (mask != null ? "  |  letters only (" + mask.Length + " px" + (ring != null && settings.minContrast > 0
-                        ? string.Format(", contrast {0:0} / {1}", Contrast, settings.minContrast) : "") + ")" : "")
-                   + (windowFound ? "" : "  |  game window not found, using screen");
+            if (PreviewActive)
+            {
+                Status = state + string.Format("  |  match {0:0.00} (needs {1:0.00})", Score, settings.threshold)
+                       + (UsingBuiltInReference ? "  |  built-in reference" : "")
+                       + (mask != null ? "  |  letters only (" + mask.Length + " px" + (ring != null && settings.minContrast > 0
+                            ? string.Format(", contrast {0:0} / {1}", Contrast, settings.minContrast) : "") + ")" : "")
+                       + (windowFound ? "" : "  |  game window not found, using screen");
+            }
+            else Status = state;
         }
 
         void Fire()
@@ -480,10 +500,24 @@ namespace BPChecklist
 
         static float[] ToGray(byte[] bgra, int w, int h)
         {
-            var g = new float[w * h];
-            for (int i = 0, p = 0; i < g.Length; i++, p += 4)
+            float[] g = null;
+            return ToGray(bgra, w, h, ref g);
+        }
+
+        static float[] ToGray(byte[] bgra, int w, int h, ref float[] g)
+        {
+            int count = w * h;
+            if (g == null || g.Length != count) g = new float[count];
+            for (int i = 0, p = 0; i < count; i++, p += 4)
                 g[i] = 0.114f * bgra[p] + 0.587f * bgra[p + 1] + 0.299f * bgra[p + 2];
             return g;
+        }
+
+        byte[] EnsureCaptureBuffer(int w, int h)
+        {
+            int len = w * h * 4;
+            if (captureBuf == null || captureBuf.Length != len) captureBuf = new byte[len];
+            return captureBuf;
         }
 
         // Normalised cross-correlation: 1 = same pattern, ~0 = unrelated. Ignores overall brightness.
@@ -511,7 +545,9 @@ namespace BPChecklist
                 if (Preview != null) Destroy(Preview);
                 Preview = new Texture2D(w, h, TextureFormat.RGBA32, false);
             }
-            var px = new Color32[w * h];
+            int count = w * h;
+            if (previewBuf == null || previewBuf.Length != count) previewBuf = new Color32[count];
+            var px = previewBuf;
             for (int y = 0; y < h; y++)
             {
                 int dstRow = (h - 1 - y) * w; // textures are bottom-up, captures are top-down
@@ -624,8 +660,17 @@ namespace BPChecklist
         [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
         [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr hdc);
 
+        IntPtr memDc, bmp;
+        int bmpW, bmpH;
+
         static string CaptureHelp() { return "Windows"; }
-        void CloseCapture() { }
+
+        void CloseCapture()
+        {
+            if (bmp != IntPtr.Zero) { DeleteObject(bmp); bmp = IntPtr.Zero; }
+            if (memDc != IntPtr.Zero) { DeleteDC(memDc); memDc = IntPtr.Zero; }
+            bmpW = bmpH = 0;
+        }
 
         bool Capture(out byte[] bgra, out int w, out int h)
         {
@@ -651,30 +696,40 @@ namespace BPChecklist
 
             IntPtr screenDc = GetDC(IntPtr.Zero);
             if (screenDc == IntPtr.Zero) return false;
-            IntPtr memDc = CreateCompatibleDC(screenDc);
-            IntPtr bmp = CreateCompatibleBitmap(screenDc, w, h);
-            IntPtr old = SelectObject(memDc, bmp);
 
-            bool ok = BitBlt(memDc, 0, 0, w, h, screenDc, rx, ry, SRCCOPY);
-            SelectObject(memDc, old); // the bitmap must not be selected into a DC for GetDIBits
-
-            if (ok)
+            if (memDc == IntPtr.Zero) memDc = CreateCompatibleDC(screenDc);
+            if (bmp == IntPtr.Zero || bmpW != w || bmpH != h)
             {
-                var bih = new BITMAPINFOHEADER
-                {
-                    biSize = (uint)Marshal.SizeOf(typeof(BITMAPINFOHEADER)),
-                    biWidth = w,
-                    biHeight = -h,      // negative = top-down rows
-                    biPlanes = 1,
-                    biBitCount = 32
-                };
-                bgra = new byte[w * h * 4];
-                ok = GetDIBits(screenDc, bmp, 0, (uint)h, bgra, ref bih, 0) != 0;
+                if (bmp != IntPtr.Zero) { DeleteObject(bmp); bmp = IntPtr.Zero; }
+                bmp = CreateCompatibleBitmap(screenDc, w, h);
+                bmpW = w;
+                bmpH = h;
             }
 
-            DeleteObject(bmp);
-            DeleteDC(memDc);
+            bool ok = false;
+            if (memDc != IntPtr.Zero && bmp != IntPtr.Zero)
+            {
+                IntPtr old = SelectObject(memDc, bmp);
+                ok = BitBlt(memDc, 0, 0, w, h, screenDc, rx, ry, SRCCOPY);
+                SelectObject(memDc, old); // the bitmap must not be selected into a DC for GetDIBits
+
+                if (ok)
+                {
+                    var bih = new BITMAPINFOHEADER
+                    {
+                        biSize = (uint)Marshal.SizeOf(typeof(BITMAPINFOHEADER)),
+                        biWidth = w,
+                        biHeight = -h,      // negative = top-down rows
+                        biPlanes = 1,
+                        biBitCount = 32
+                    };
+                    bgra = EnsureCaptureBuffer(w, h);
+                    ok = GetDIBits(screenDc, bmp, 0, (uint)h, bgra, ref bih, 0) != 0;
+                }
+            }
+
             ReleaseDC(IntPtr.Zero, screenDc);
+            if (!ok) CloseCapture();
             return ok;
         }
 
@@ -821,7 +876,7 @@ namespace BPChecklist
                     var xi = (XImage)Marshal.PtrToStructure(img, typeof(XImage));
                     if (xi.data == IntPtr.Zero || xi.bits_per_pixel != 32) return false;
 
-                    bgra = new byte[w * h * 4];
+                    bgra = EnsureCaptureBuffer(w, h);
                     for (int y = 0; y < h; y++)
                         Marshal.Copy(IntPtr.Add(xi.data, y * xi.bytes_per_line), bgra, y * w * 4, w * 4);
                     return true;
