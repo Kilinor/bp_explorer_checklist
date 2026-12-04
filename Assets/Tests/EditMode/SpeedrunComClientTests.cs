@@ -30,7 +30,10 @@ namespace BPChecklist.Tests
             settings = new SrcSettings { user = "Old" };
             var result = new SrcResult
             {
-                gameId = "g", categoryId = "c", forGame = settings.game, forCategory = settings.category,
+                gameId = "g",
+                categoryId = "c",
+                forGame = settings.game,
+                forCategory = settings.category,
                 forSubcategories = string.Join("|", settings.subcategories.ToArray())
             };
             type.GetProperty("Settings").SetValue(client, settings);
