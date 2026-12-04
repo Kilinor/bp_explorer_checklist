@@ -54,6 +54,7 @@ namespace BPChecklist
         long lastLength;
         float nextPoll;
         bool forceReload;
+        readonly ReadRetry retry = new ReadRetry();
 
         readonly object gate = new object();
         volatile bool reading;
@@ -93,8 +94,16 @@ namespace BPChecklist
 
             if (snap != null && !string.Equals(snap.slotKey, SlotKey, StringComparison.OrdinalIgnoreCase)) snap = null;
 
-            if (snap != null) Apply(snap);
-            else if (error != null) Status = "Autotrack: read error - " + Shorten(error);
+            if (snap != null)
+            {
+                retry.Clear();
+                Apply(snap);
+            }
+            else if (error != null)
+            {
+                retry.Failed(Time.unscaledTime); // the file may not change again before the next in-game day
+                Status = "Autotrack: read error - " + Shorten(error);
+            }
 
             if (Time.unscaledTime >= nextPoll)
             {
@@ -153,7 +162,9 @@ namespace BPChecklist
             DateTime write = fi.LastWriteTimeUtc;
             long length = fi.Length;
 
-            if (!forceReload && path == lastPath && write == lastWrite && length == lastLength) return;
+            bool changed = forceReload || path != lastPath || write != lastWrite || length != lastLength;
+            if (changed) retry.Clear();                      // a new read starts again with a short delay
+            else if (!retry.Due(Time.unscaledTime)) return;
 
             forceReload = false;
             lastPath = path; lastWrite = write; lastLength = length;
