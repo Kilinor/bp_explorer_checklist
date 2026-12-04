@@ -450,6 +450,7 @@ namespace BPChecklist
 
         void OnStartPauseClicked()
         {
+            if (!StartButton.Enabled(progress)) return; // resuming a finished run would lose its finish
             if (!running && progress.elapsed <= 0.01f) { StartRun(0f); return; }
             if (!running && !progress.finished) stopWatcher.Arm(); // resumed, maybe after a relaunch: StartRun never ran
             running = !running;
