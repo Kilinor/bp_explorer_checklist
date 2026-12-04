@@ -63,7 +63,29 @@ namespace BPChecklist
                 catch (Exception e) { error = e.Message; return null; }
                 if (procs.Length == 0) { error = "not running"; notRunning = true; return null; }
 
-                int pid = procs[0].Id;
+                int pid = 0;
+                long bestWs = -1;
+                try
+                {
+                    foreach (var p in procs)
+                    {
+                        try
+                        {
+                            long ws = p.WorkingSet64;
+                            if (pid == 0 || ws > bestWs) { bestWs = ws; pid = p.Id; }
+                        }
+                        catch (Exception)
+                        {
+                            if (pid == 0) try { pid = p.Id; } catch (Exception) { }
+                        }
+                    }
+                }
+                finally
+                {
+                    foreach (var p in procs) p.Dispose();
+                }
+                if (pid <= 0) { error = "not running"; notRunning = true; return null; }
+
                 IntPtr h = OpenProcess(0x0410 /* QUERY_INFORMATION | VM_READ */, false, pid);
                 if (h == IntPtr.Zero)
                 {

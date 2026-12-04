@@ -239,6 +239,9 @@ namespace BPChecklist
         void InitWindow()
         {
 #if !UNITY_EDITOR
+            // cap frame rate so broken vsync (e.g. Wine) doesn't spin the UI loop uncapped
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = 60;
             // small windowed area by default (the user can still resize it)
             if (Screen.fullScreenMode != FullScreenMode.Windowed) Screen.fullScreenMode = FullScreenMode.Windowed;
             if (!PlayerPrefs.HasKey(WindowInitPref))
@@ -747,7 +750,8 @@ namespace BPChecklist
             {
                 bool igtLive = igt != null && igt.Enabled && igt.Active;
                 bool showIgt = igtDriven || igtLive;
-                igtText.text = showIgt ? "IGT " + FormatTime(progress.elapsed, true) : "IGT  --";
+                string igtLabel = showIgt ? "IGT " + FormatTime(progress.elapsed, true) : "IGT  --";
+                if (igtText.text != igtLabel) igtText.text = igtLabel;
                 igtText.color = igtDriven && igtLive ? AccentColor : MutedColor;
             }
         }
