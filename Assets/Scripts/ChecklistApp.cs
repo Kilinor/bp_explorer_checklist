@@ -94,7 +94,7 @@ namespace BPChecklist
         // layout
         bool compact;
         GameObject canvasGo;
-        int HeaderH { get { return 108; } }   // same compact header in both views
+        int HeaderH { get { return 123; } }   // same compact header in both views
         int FooterH { get { return 50; } }
 
         Font font;
@@ -829,15 +829,9 @@ namespace BPChecklist
             if (src != null && src.Settings.enabled)
             {
                 var r = src.Result;
-                wr = r != null && r.wr > 0 ? "WR " + FormatTime((float)r.wr, false) + " " + ShortName(r.wrPlayer) : "WR  --";
+                wr = r != null && r.wr > 0 ? "WR " + FormatTime((float)r.wr, false) + " " + r.wrPlayer : "WR  --";
             }
             if (wrText.text != wr) wrText.text = wr;
-        }
-
-        static string ShortName(string name)
-        {
-            if (string.IsNullOrEmpty(name)) return "";
-            return name.Length <= 10 ? name : name.Substring(0, 9) + "\u2026";
         }
 
         /// <summary>The official run time: real time since the step counter appeared on Day 1.</summary>
