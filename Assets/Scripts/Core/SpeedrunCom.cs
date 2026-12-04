@@ -32,6 +32,7 @@ namespace BPChecklist
         public string pbLink = "";
         public string fetched = "";              // local time of the last successful lookup
         public string forUser = "", forGame = "", forCategory = "", forSubcategories = ""; // settings these ids were resolved for
+        public bool exactMatch;                  // the game and user ids were matched by exact name
     }
 
     /// <summary>
@@ -67,7 +68,7 @@ namespace BPChecklist
             return sb.ToString();
         }
 
-        /// <summary>The game whose name or abbreviation matches; with no exact match, the only result (if just one).</summary>
+        /// <summary>The game whose name or abbreviation matches (ignoring case, spaces and symbols).</summary>
         public static string PickGame(string json, string game)
         {
             var data = MiniJson.Arr(MiniJson.Parse(json), "data");
@@ -79,7 +80,7 @@ namespace BPChecklist
                 if (Normalize(MiniJson.Str(names, "international")) == want || Normalize(MiniJson.Str(g, "abbreviation")) == want)
                     return MiniJson.Str(g, "id");
             }
-            return data.Count == 1 ? MiniJson.Str(data[0], "id") : null;
+            return null;
         }
 
         /// <summary>The full-game category with this name (ignoring case, spaces and symbols).</summary>
@@ -198,7 +199,7 @@ namespace BPChecklist
             return seconds > 0;
         }
 
-        /// <summary>The user whose name matches exactly (ignoring case); with one result, that one.</summary>
+        /// <summary>The user whose name matches exactly (ignoring case).</summary>
         public static string PickUser(string json, string name)
         {
             var data = MiniJson.Arr(MiniJson.Parse(json), "data");
@@ -206,7 +207,21 @@ namespace BPChecklist
             foreach (var u in data)
                 if (string.Equals(MiniJson.Str(MiniJson.Obj(u, "names"), "international"), name, StringComparison.OrdinalIgnoreCase))
                     return MiniJson.Str(u, "id");
-            return data.Count == 1 ? MiniJson.Str(data[0], "id") : null;
+            return null;
+        }
+
+        /// <summary>
+        /// A cache written before names had to match exactly may hold another player's or game's ids and times:
+        /// forget them all, so that nothing is shown until they are looked up again.
+        /// </summary>
+        public static void DropUnverified(SrcResult cached)
+        {
+            if (cached.exactMatch) return;
+            cached.gameId = null;
+            cached.userId = null;
+            cached.wr = 0; cached.wrPlayer = ""; cached.wrLink = "";
+            cached.pb = 0; cached.pbPlace = 0; cached.pbLink = "";
+            cached.fetched = "";
         }
 
         /// <summary>The user's personal best on one leaderboard: category, full game, and the chosen subcategories.</summary>
