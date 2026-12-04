@@ -38,6 +38,25 @@ namespace BPChecklist
             return any;
         }
 
+        /// <summary>
+        /// The timer field of a class that has it as something other than a float (a game update changed it), when no
+        /// class found has it as a float and none is still without fields. Null otherwise.
+        /// </summary>
+        public static MonoField WrongTypeTimer(IList<MonoClassCandidate> classes, string timerField)
+        {
+            MonoField wrong = null;
+            foreach (var c in classes)
+            {
+                if (c.Rejected != null) continue;
+                if (c.Fields.Count == 0) return null;
+                var f = c.Field(timerField);
+                if (f == null) continue;
+                if (f.IsFloat) return null;
+                wrong = f;
+            }
+            return wrong;
+        }
+
         /// <summary>The short header label.</summary>
         public static string Label(IgtState state)
         {
