@@ -594,8 +594,9 @@ namespace BPChecklist
         }
 
         // ------------------------------------------------------------------ screen capture
+        // The editor runs on its host OS whatever the build target is, so the host decides there; a player, its target.
 
-#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
         // ---------------- Windows (GDI) ----------------
         const int SRCCOPY = 0x00CC0020;
 
@@ -677,7 +678,7 @@ namespace BPChecklist
             return ok;
         }
 
-#elif UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+#elif UNITY_EDITOR_LINUX || (UNITY_STANDALONE_LINUX && !UNITY_EDITOR)
         // ---------------- Linux (X11 / XWayland) ----------------
         const string X11 = "libX11.so.6";
 
