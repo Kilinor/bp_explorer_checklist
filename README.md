@@ -25,7 +25,7 @@ The window is small (340 x 580 by default, resizable); everything scales with it
 ## Timing
 Follows the speedrun.com rules for Blue Prince / Explorer%:
 - **Timed in real time (RTA).** The big timer and every split are RTA. The game's in-game time (IGT) is shown underneath for reference only.
-- **Start: the step counter appears on Day 1** of a New Game. Two detectors, whichever fires first: the in-game timer starting to count (read from the game's memory, no LiveSplit) and the step-counter screen watcher (Settings > Calibrate). The clock is back-dated by each detector's lag.
+- **Start: the step counter appears on Day 1** of a New Game. Two detectors, whichever fires first: the in-game timer starting to count (read from the game's memory, no LiveSplit) and the step-counter screen watcher (Settings > Calibrate). The clock is back-dated by each detector's lag. After Reset, the in-game timer that was already running does not start the clock again; the app waits for a new one (or one back near 0).
 - **End: the frame the Explorer Trophy disappears from the table after being clicked** (before the award screen). Seen through the award title card, then back-dated; accurate to about a frame or two.
 - The submitted time should still come from your video; this app is a guide.
 - The app only reads the game's memory and the screen and never changes the game, the same as an auto-splitter (which the rules allow).
