@@ -139,7 +139,7 @@ namespace BPChecklist
             bool offsetsKnown = false;
             long staticUsed = 0;
             DateTime nextScan = DateTime.MinValue, nextResolve = DateTime.MinValue;
-            string lastClassKey = null, lastResolveState = null, lastMissingFields = null, lastWrongType = null;
+            string lastClassKey = null, lastResolveState = null, lastMissingFields = null;
 
             try
             {
@@ -152,7 +152,7 @@ namespace BPChecklist
                         {
                             if (mem != null) { Log("game process ended"); mem.Dispose(); mem = null; }
                             names = null; classes = null; cls = null; offsetsKnown = false; staticUsed = 0;
-                            lastClassKey = lastResolveState = lastMissingFields = lastWrongType = null;
+                            lastClassKey = lastResolveState = lastMissingFields = null;
                             lock (gate) { prevTimer = float.NaN; lastGood = float.NaN; active = false; }
 
                             string err;
@@ -177,7 +177,7 @@ namespace BPChecklist
                         {
                             Log("--- search again (requested) ---");
                             names = null; classes = null; cls = null; offsetsKnown = false; staticUsed = 0;
-                            lastClassKey = lastResolveState = lastMissingFields = lastWrongType = null;
+                            lastClassKey = lastResolveState = lastMissingFields = null;
                             nextScan = DateTime.MinValue;
                         }
 
@@ -269,7 +269,7 @@ namespace BPChecklist
                                 if (wrongType != null)
                                 {
                                     string what = TimerField + " is not a float (type code 0x" + wrongType.TypeCode.ToString("X2") + ")";
-                                    if (what != lastWrongType) Log(lastWrongType = what);
+                                    if (what != lastMissingFields) Log(lastMissingFields = what);
                                     SetStatus(IgtState.Error, "IGT: error - " + settings.className + "." + what
                                                               + " (game update?), see igt_log.txt");
                                 }
