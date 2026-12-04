@@ -54,7 +54,7 @@ Keyboard shortcuts work with either input backend. To move off the legacy Input 
 Edit-mode tests live in `Assets/Tests/EditMode` (Window > General > Test Runner > EditMode). The pure logic (`BPTrigger`, `BPSaveReader`, models) is in the `BPChecklist.Core` assembly so it can be tested.
 
 ## Save-file autotracking
-Reads the game's save (`MtHollyBlueprint.es3`) and auto-checks items that have a `"trigger"` (`event:Name`, `field:Key>=N`, `room:NAME`). The game writes its save at the end of each in-game day.
+Reads the game's save (`MtHollyBlueprint.es3`) and auto-checks items that have a `"trigger"` (`event:Name`, `field:Key>=N`, `room:NAME`). The game writes its save at the end of each in-game day. If the save can't be read (locked by a sync or antivirus program, say), the app tries again after 2 s, doubling the wait up to a minute.
 
 ## Troubleshooting compile errors
 - **CS0436 / CS1061 about `ItemState`, `ProgressData`, `BPTrigger`**: old copies of scripts that moved into `Assets/Scripts/Core/` are still in `Assets/Scripts/`. Run `sh cleanup_stale_files.sh`.
