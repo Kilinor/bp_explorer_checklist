@@ -519,6 +519,7 @@ namespace BPChecklist
             startWatcher.Arm();
             stopWatcher.Disarm();
             igtDriven = false;
+            awaitingIgt = false;
             igt.ResetRun();
             RebuildUI();
             if (monitor != null && monitor.Latest != null) OnSnapshot(monitor.Latest); // re-apply what the save already shows

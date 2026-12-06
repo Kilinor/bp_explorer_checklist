@@ -128,7 +128,8 @@ namespace BPChecklist
         RegionWatcher startWatcher;   // steps icon appears (Day 1)  -> start
         RegionWatcher stopWatcher;    // Explorer's Trophy title card settles -> stop, back-dated to the trophy vanishing
         IgtReader igt;                // the game's own timer, read from its memory
-        bool igtDriven;               // this run was started by IGT, so progress.elapsed follows the game's timer
+        bool igtDriven;               // IGT started or joined this run, so progress.elapsed follows the game's timer
+        bool awaitingIgt;             // the step-counter watcher started this run; IGT has yet to see the same start
 
         // ------------------------------------------------------------------ lifecycle
 
@@ -381,6 +382,7 @@ namespace BPChecklist
             progress.rta = progress.elapsed;          // real time since the game's timer started = the detection lag
             rtaClock = System.Diagnostics.Stopwatch.StartNew();
             running = true;
+            awaitingIgt = false;
             RunStop.NewRun(progress);
             nextSave = Time.unscaledTime + 10f;
             elapsedHistory.Clear();
@@ -440,10 +442,16 @@ namespace BPChecklist
             Save();
         }
 
-        void OnStartIconAppeared() { StartRun(startWatcher.LeadSeconds); }
+        void OnStartIconAppeared()
+        {
+            if (running || progress.elapsed > 0.01f) return;
+            StartRun(startWatcher.LeadSeconds);
+            awaitingIgt = true;
+        }
 
         void OnIgtStarted()
         {
+            if (running && awaitingIgt) { igtDriven = true; awaitingIgt = false; return; } // same Day 1 start, seen second
             if (running || progress.elapsed > 0.01f) return; // only a fresh run can start
             igtDriven = true;
             StartRun(igt.TotalSeconds);
@@ -482,6 +490,7 @@ namespace BPChecklist
             startWatcher.Arm();                             // wait for the next steps-icon appearance
             stopWatcher.Disarm();
             igtDriven = false;
+            awaitingIgt = false;
             igt.ResetRun();                                 // forget the accumulated days; wait for the next IGT start
             running = false;
             progress.elapsed = 0f;

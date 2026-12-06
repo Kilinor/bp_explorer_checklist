@@ -24,7 +24,7 @@ The window is small (340 x 580 by default, resizable); everything scales with it
 
 ## Timing
 Follows the speedrun.com rules for Blue Prince / Explorer%:
-- **Timed in real time (RTA).** The big timer and every split are RTA. The game's in-game time (IGT) is shown underneath for reference only. It reads `IGT --` for a run that IGT did not start (started by hand, by the step-counter watcher, or resumed after a relaunch), because that run is timed by the app's own clock.
+- **Timed in real time (RTA).** The big timer and every split are RTA. The game's in-game time (IGT) is shown underneath for reference only. It reads `IGT --` for a run whose start IGT did not see (started by hand or resumed after a relaunch), because that run is timed by the app's own clock. A run started by the step-counter watcher shows IGT once the memory reader sees the same start.
 - **Start: the step counter appears on Day 1** of a New Game. Two detectors, whichever fires first: the in-game timer starting to count (read from the game's memory, no LiveSplit) and the step-counter screen watcher (Settings > Calibrate). The clock is back-dated by each detector's lag. After Reset, the in-game timer that was already running does not start the clock again; the app waits for a new one (or one back near 0).
 - **End: the frame the Explorer Trophy disappears from the table after being clicked** (before the award screen). Seen through the award title card, then back-dated; accurate to about a frame or two.
 - The submitted time should still come from your video; this app is a guide.
