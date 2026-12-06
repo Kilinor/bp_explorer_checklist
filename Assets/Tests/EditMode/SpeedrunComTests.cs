@@ -171,6 +171,38 @@ namespace BPChecklist.Tests
             Assert.AreEqual(6000.0, current.pb);
         }
 
+        static SrcResult CachedFor(string user)
+        {
+            return new SrcResult { forUser = user, userId = "u", wr = 5599, pb = 6000, pbPlace = 4, pbLink = "p", exactMatch = true };
+        }
+
+        [TestCase("NotThere")]
+        [TestCase("")]
+        public void A_Cache_For_Another_Name_Loses_Its_PB(string user)
+        {
+            var cached = CachedFor("Old");
+            SpeedrunCom.DropOtherUser(cached, user);
+
+            Assert.IsNull(cached.userId);
+            Assert.AreEqual(0.0, cached.pb);
+            Assert.AreEqual(0, cached.pbPlace);
+            Assert.AreEqual("", cached.pbLink);
+            Assert.AreEqual(5599.0, cached.wr);   // the world record is not the player's
+        }
+
+        [TestCase("Old")]
+        [TestCase("oLD")]
+        public void A_Cache_For_The_Same_Name_Is_Kept(string user)
+        {
+            var cached = CachedFor("Old");
+            SpeedrunCom.DropOtherUser(cached, user);
+
+            Assert.AreEqual("u", cached.userId);
+            Assert.AreEqual(6000.0, cached.pb);
+            Assert.AreEqual(4, cached.pbPlace);
+            Assert.AreEqual("p", cached.pbLink);
+        }
+
         [Test]
         public void Local_Run_Only_Wins_When_Faster()
         {

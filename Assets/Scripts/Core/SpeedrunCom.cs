@@ -224,6 +224,17 @@ namespace BPChecklist
             cached.fetched = "";
         }
 
+        /// <summary>
+        /// A cache saved under another name still holds that player's id and PB (the name was changed and the new one
+        /// not looked up successfully): forget them. The world record stays. Case doesn't matter in names.
+        /// </summary>
+        public static void DropOtherUser(SrcResult cached, string user)
+        {
+            if (string.Equals(cached.forUser, user, StringComparison.OrdinalIgnoreCase)) return;
+            cached.userId = null;
+            cached.pb = 0; cached.pbPlace = 0; cached.pbLink = "";
+        }
+
         /// <summary>The user's personal best on one leaderboard: category, full game, and the chosen subcategories.</summary>
         public static bool ParsePersonalBest(string json, string categoryId, Dictionary<string, string> subcategories,
                                              out double seconds, out int place, out string link)
