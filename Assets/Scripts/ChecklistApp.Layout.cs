@@ -339,6 +339,7 @@ namespace BPChecklist
                 toggle.SetIsOnWithoutNotify(states[item.id].done);
                 string id = item.id;
                 toggle.onValueChanged.AddListener(v => OnToggled(id, v));
+                if (item.count > 0) cell.gameObject.AddComponent<RightClick>().clicked = () => OnCounterRightClicked(id);
 
                 rows[item.id] = new RowView
                 {
