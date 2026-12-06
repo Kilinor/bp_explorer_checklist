@@ -603,7 +603,8 @@ namespace BPChecklist
                 if (!BPTrigger.Evaluate(trig, snap)) continue;
 
                 st.done = true;
-                st.time = RunTime; // the save is written at end of day, so this is when we noticed
+                // the save is written at end of day, so this is when we noticed; with the clock stopped there is no split
+                st.time = running ? RunTime : 0f;
                 rows[id].toggle.SetIsOnWithoutNotify(true);
                 changed = true;
             }
@@ -627,7 +628,7 @@ namespace BPChecklist
                 if (!st.done) continue;
                 done++;
                 lastDone = id;
-                if (st.time >= lastT) { prevT = lastT < 0f ? 0f : lastT; lastT = st.time; lastSplitId = id; }
+                if (st.time > 0f && st.time >= lastT) { prevT = lastT < 0f ? 0f : lastT; lastT = st.time; lastSplitId = id; }
                 else if (st.time > prevT) prevT = st.time;
             }
             segmentStart = lastT < 0f ? 0f : lastT;
@@ -642,14 +643,14 @@ namespace BPChecklist
                 if (!rv.grouped) rv.rect.gameObject.SetActive(!compact || !st.done || id == lastDone);
 
                 string label = rv.counterMax > 0 ? rv.baseText + "  " + st.count + "/" + rv.counterMax : rv.baseText;
-                if (rv.grouped && st.done)
+                if (rv.grouped && st.done && st.time > 0f)
                     label += " <size=10><color=#8A93A6>" + FormatTime(st.time, false) + "</color></size>";
                 rv.label.text = label;
                 rv.label.color = st.done ? MutedColor : TextColor;
 
                 if (rv.split != null)
                 {
-                    rv.split.text = st.done ? FormatTime(st.time, false) : "";   // the current row is filled live
+                    rv.split.text = st.done && st.time > 0f ? FormatTime(st.time, false) : ""; // current row: filled live
                     rv.split.color = st.done ? MutedColor : AccentColor;
                 }
                 if (rv.edge != null) rv.edge.gameObject.SetActive(isCurrent && !st.done);
@@ -693,7 +694,8 @@ namespace BPChecklist
                 bool complete = sv.ids.Count > 0 && d == sv.ids.Count;
 
                 sv.chevron.sprite = UiSprites.Get(sv.collapsed ? UiSprites.Icon.ChevronRight : UiSprites.Icon.ChevronDown);
-                sv.headerRight.text = complete ? FormatTime(sectionEnd, false) : d + "/" + sv.ids.Count;   // finished: when
+                // finished: when, if any of its steps has a split
+                sv.headerRight.text = complete && sectionEnd > 0f ? FormatTime(sectionEnd, false) : d + "/" + sv.ids.Count;
                 sv.headerRight.color = complete ? DoneColor : MutedColor;
                 sv.headerGo.SetActive(!compact || anyVisible || hiddenDone > 0);
 
