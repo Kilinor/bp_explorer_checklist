@@ -31,7 +31,8 @@ namespace BPChecklist
             public LayoutElement layout;
         }
 
-        const float RefWidth = 360f;   // canvas units; the UI scales with the window width
+        const float RefWidth = 360f;                     // canvas units
+        const float RefHeight = RefWidth * 580f / 340f;  // the default window's shape
 
         void BuildUI()
         {
@@ -42,9 +43,9 @@ namespace BPChecklist
             canvasGo.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
             var scaler = canvasGo.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(RefWidth, 640f);
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-            scaler.matchWidthOrHeight = 0f; // scale with window width
+            scaler.referenceResolution = new Vector2(RefWidth, RefHeight);
+            // scale by whichever side is tighter, so a wide window stretches the rows instead of pushing the list out
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             Transform root = canvasGo.transform;
 
             // background (pure black in stream view so OBS can luma-key it)
