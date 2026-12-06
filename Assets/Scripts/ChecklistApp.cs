@@ -603,8 +603,9 @@ namespace BPChecklist
                 if (!BPTrigger.Evaluate(trig, snap)) continue;
 
                 st.done = true;
-                // the save is written at end of day, so this is when we noticed; with the clock stopped there is no split
-                st.time = running ? RunTime : 0f;
+                // the save is written at end of day, so this is when we noticed. With the clock stopped there is no split:
+                // a negative time is never shown, but records how far the clock had run (0 = before the run)
+                st.time = running ? RunTime : -RunTime;
                 rows[id].toggle.SetIsOnWithoutNotify(true);
                 changed = true;
             }
@@ -678,12 +679,12 @@ namespace BPChecklist
             foreach (var sv in sections)
             {
                 int d = 0, visibleDone = 0;
-                float sectionEnd = 0f;
+                float sectionEnd = 0f, unsplitEnd = 0f;
                 bool anyVisible = false;
                 foreach (var id in sv.ids)
                 {
                     var st = states[id];
-                    if (st.done) { d++; if (st.time > sectionEnd) sectionEnd = st.time; }
+                    if (st.done) { d++; sectionEnd = Mathf.Max(sectionEnd, st.time); unsplitEnd = Mathf.Max(unsplitEnd, -st.time); }
                     if (rows[id].rect.gameObject.activeInHierarchy)
                     {
                         anyVisible = true;
@@ -694,8 +695,8 @@ namespace BPChecklist
                 bool complete = sv.ids.Count > 0 && d == sv.ids.Count;
 
                 sv.chevron.sprite = UiSprites.Get(sv.collapsed ? UiSprites.Icon.ChevronRight : UiSprites.Icon.ChevronDown);
-                // finished: when, if any of its steps has a split
-                sv.headerRight.text = complete && sectionEnd > 0f ? FormatTime(sectionEnd, false) : d + "/" + sv.ids.Count;
+                // finished: when, unless no step has a split or one without was noticed no earlier than the last split
+                sv.headerRight.text = complete && sectionEnd > unsplitEnd ? FormatTime(sectionEnd, false) : d + "/" + sv.ids.Count;
                 sv.headerRight.color = complete ? DoneColor : MutedColor;
                 sv.headerGo.SetActive(!compact || anyVisible || hiddenDone > 0);
 

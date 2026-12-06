@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -18,7 +19,7 @@ namespace BPChecklist.Tests
         GameObject host;
         Component app;
         ProgressData progress;
-        ItemState state;
+        ItemState state, other;
 
         [SetUp]
         public void SetUp()
@@ -28,9 +29,11 @@ namespace BPChecklist.Tests
             app = host.AddComponent(appType);
             progress = new ProgressData { collapsed = new List<string>() };
             state = new ItemState { id = "a" };
+            other = new ItemState { id = "b" };
 
             var section = new ChecklistSection { title = "Section" };
             section.items.Add(new ChecklistItem { id = "a", text = "Step", trigger = "field:Done" });
+            section.items.Add(new ChecklistItem { id = "b", text = "Other step" });
             var definition = new ChecklistDefinition();
             definition.sections.Add(section);
 
@@ -41,6 +44,8 @@ namespace BPChecklist.Tests
             Set("pbFile", new PbFile(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")), json => null, best => ""));
             ((List<string>)Get("order")).Add("a");
             ((Dictionary<string, ItemState>)Get("states"))["a"] = state;
+            ((List<string>)Get("order")).Add("b");
+            ((Dictionary<string, ItemState>)Get("states"))["b"] = other;
             ((Dictionary<string, string>)Get("triggers"))["a"] = "field:Done";
 
             Type srcType = Type.GetType("BPChecklist.SpeedrunComClient, Assembly-CSharp", true);
@@ -73,7 +78,33 @@ namespace BPChecklist.Tests
             ReadSave();
 
             Assert.IsTrue(state.done);
-            Assert.AreEqual(0f, state.time);
+            Assert.LessOrEqual(state.time, 0f);
+            CollectionAssert.DoesNotContain(ShownTexts(), "10:00");
+        }
+
+        [Test]
+        public void A_Section_Finished_With_The_Clock_Stopped_Does_Not_Show_An_Earlier_Split_As_Its_End()
+        {
+            other.done = true;
+            other.time = 90f;
+            progress.rta = 600;
+
+            ReadSave();
+
+            Assert.AreEqual("2/2", SectionHeader());
+        }
+
+        [Test]
+        public void A_Split_Made_After_The_Unsplit_Step_Is_Still_The_Section_End()
+        {
+            progress.rta = 600;
+            ReadSave();
+            other.done = true;
+            other.time = 720f;
+
+            Call("RefreshAll");
+
+            Assert.AreEqual("12:00", SectionHeader());
         }
 
         [Test]
@@ -93,6 +124,13 @@ namespace BPChecklist.Tests
             var snapshot = new BPSnapshot { slotFound = true, fileWriteUtc = DateTime.UtcNow };
             snapshot.fields["Done"] = "true";
             Call("OnSnapshot", snapshot);
+        }
+
+        string SectionHeader()
+        {
+            object view = ((IList)Get("sections"))[0];
+            FieldInfo field = view.GetType().GetField("headerRight", Hidden | BindingFlags.Public);
+            return ((Text)field.GetValue(view)).text;
         }
 
         List<string> ShownTexts()
