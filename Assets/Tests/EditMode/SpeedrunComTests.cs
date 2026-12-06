@@ -204,6 +204,26 @@ namespace BPChecklist.Tests
         }
 
         [Test]
+        public void A_Missing_User_Keeps_The_World_Record_In_The_Cache()
+        {
+            var r = new SrcResult { gameId = "g", categoryId = "c", userId = "old", wr = 5599, wrPlayer = "A", wrLink = "w", pb = 6000, pbPlace = 3, pbLink = "p" };
+            SpeedrunCom.MarkUserNotFound(r, "2026-12-07 08:00");
+            Assert.AreEqual(5599.0, r.wr);            // kept
+            Assert.AreEqual("A", r.wrPlayer);
+            Assert.AreEqual("g", r.gameId);
+            Assert.IsNull(r.userId);                  // no user, no PB
+            Assert.AreEqual(0.0, r.pb);
+            Assert.AreEqual(0, r.pbPlace);
+            Assert.AreEqual("", r.pbLink);
+            Assert.AreEqual("2026-12-07 08:00", r.fetched);
+
+            SpeedrunCom.DropUnverified(r);            // the next launch must not throw it away
+            Assert.AreEqual("g", r.gameId);
+            Assert.AreEqual(5599.0, r.wr);
+            Assert.AreEqual("2026-12-07 08:00", r.fetched);
+        }
+
+        [Test]
         public void Local_Run_Only_Wins_When_Faster()
         {
             bool local;

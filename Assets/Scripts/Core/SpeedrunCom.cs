@@ -225,6 +225,17 @@ namespace BPChecklist
         }
 
         /// <summary>
+
+        /// The world record is in `r`, but speedrun.com has no user of that name: keep the record and the verified game ids
+        /// for the cache, with no user or PB, so the header can still show the record after a restart without a connection.
+        /// </summary>
+        public static void MarkUserNotFound(SrcResult r, string fetched)
+        {
+            r.userId = null;
+            r.pb = 0; r.pbPlace = 0; r.pbLink = "";
+            r.fetched = fetched;
+            r.exactMatch = true; // the game id was matched by exact name; without this the saved cache is dropped at the next launch
+
         /// A cache saved under another name still holds that player's id and PB (the name was changed and the new one
         /// not looked up successfully): forget them. The world record stays. Case doesn't matter in names.
         /// </summary>
