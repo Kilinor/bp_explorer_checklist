@@ -11,6 +11,8 @@ namespace BPChecklist
         public int Offset;       // instance fields: from the object start (includes the 16-byte header); static: into the static data
         public bool IsStatic;
         public bool IsLiteral;   // const: has no storage
+        public int TypeCode;     // ECMA-335 element type (0x0C float, 0x0D double...); 0 if the type record couldn't be read
+        public bool IsFloat { get { return TypeCode == 0x0C; } }
     }
 
     /// <summary>A pointer to the class name and what it turned out to be.</summary>
@@ -65,7 +67,7 @@ namespace BPChecklist
     ///   MonoClass            starts with element_class (points to itself for ordinary classes) and contains, in order,
     ///                        MonoImage *image; const char *name; const char *name_space; guint32 type_token; int vtable_size
     ///   MonoClassField       { MonoType *type; const char *name; MonoClass *parent; int offset; }   (0x20 bytes)
-    ///   MonoType             attrs in the low 16 bits at +8 (FIELD_ATTRIBUTE_STATIC 0x10, LITERAL 0x40)
+    ///   MonoType             attrs in the low 16 bits at +8 (FIELD_ATTRIBUTE_STATIC 0x10, LITERAL 0x40), type code at +10
     ///   MonoClassRuntimeInfo { guint16 max_domain; MonoVTable *domain_vtables[]; }   (array at +8)
     ///   MonoVTable           klass at +0, domain at +0x10, method slots, then the static-data pointer
     ///                        at vtable[vtable_size] (the slot array starts at +0x40 or +0x48 depending on the build)
@@ -214,13 +216,15 @@ namespace BPChecklist
             {
                 long f = bestArr + k * 0x20L;
                 long type = IgtDiscovery.ReadLong(mem, f + typeAt);
-                int attrs = LooksLikePointer(type) ? ReadInt(mem, type + 8) & 0xFFFF : 0;   // MonoType / Il2CppType attrs
+                int bits = LooksLikePointer(type) ? ReadInt(mem, type + 8) : 0;   // MonoType / Il2CppType: attrs, type code
+                int attrs = bits & 0xFFFF;
                 c.Fields.Add(new MonoField
                 {
                     Name = ReadAscii(mem, IgtDiscovery.ReadLong(mem, f + nameAt), 96) ?? "?",
                     Offset = ReadInt(mem, f + 0x18),
                     IsStatic = (attrs & 0x10) != 0,
-                    IsLiteral = (attrs & 0x40) != 0
+                    IsLiteral = (attrs & 0x40) != 0,
+                    TypeCode = (bits >> 16) & 0xFF
                 });
             }
         }

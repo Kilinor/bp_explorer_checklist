@@ -57,7 +57,7 @@ namespace BPChecklist
         string lastAttachError;        // logged once per distinct reason, not every retry
         long lastSource;               // address of the object the timer was last read from
         DateTime nextTrace;            // periodic timer trace in the log while armed
-        float lastGood = float.NaN;    // last value read, kept across gaps so a day rollover during a load still counts
+        float lastGood = float.NaN;    // last value read, kept across gaps (loads, game restarts) so a rollover still counts
         int lastStatusCentis = -1;     // avoids re-formatting the status string every 16 ms when unchanged
 
         const string TimerField = "_recordTimer";
@@ -154,7 +154,7 @@ namespace BPChecklist
                             if (mem != null) { Log("game process ended"); mem.Dispose(); mem = null; }
                             names = null; classes = null; cls = null; offsetsKnown = false; staticUsed = 0;
                             lastClassKey = lastResolveState = lastMissingFields = null;
-                            lock (gate) { prevTimer = float.NaN; lastGood = float.NaN; active = false; }
+                            ForgetProcess();
 
                             string err;
                             bool notRunning;
@@ -248,7 +248,8 @@ namespace BPChecklist
                                 if (c.Rejected != null) continue;
                                 MonoClassReader.Resolve(mem, c);
                                 if (!c.Ready) continue;
-                                if (c.Field(TimerField) != null) { cls = c; break; }        // the real StatsLogger
+                                var t = c.Field(TimerField);
+                                if (t != null && t.IsFloat) { cls = c; break; }             // the real StatsLogger
                                 if (fallback == null && c.Fields.Count == 0) fallback = c;  // fields not set up: maybe
                             }
                             if (cls == null) cls = fallback;
@@ -268,7 +269,15 @@ namespace BPChecklist
                             if (cls == null)
                             {
                                 Process(false, false, 0f, 0);
-                                if (IgtHealth.TimerFieldMissing(classes, TimerField))
+                                MonoField wrongType = IgtHealth.WrongTypeTimer(classes, TimerField);
+                                if (wrongType != null)
+                                {
+                                    string what = TimerField + " is not a float (type code 0x" + wrongType.TypeCode.ToString("X2") + ")";
+                                    if (what != lastMissingFields) Log(lastMissingFields = what);
+                                    SetStatus(IgtState.Error, "IGT: error - " + settings.className + "." + what
+                                                              + " (game update?), see igt_log.txt");
+                                }
+                                else if (IgtHealth.TimerFieldMissing(classes, TimerField))
                                 {
                                     var missing = new StringBuilder();
                                     foreach (var c in classes)
@@ -290,8 +299,9 @@ namespace BPChecklist
                         if (!offsetsKnown)
                         {
                             if (cls.Fields.Count == 0) MonoClassReader.Resolve(mem, cls);
-                            // taken on trust while it had no fields; now that it has, it must have the timer
-                            if (cls.Fields.Count > 0 && cls.Field(TimerField) == null) { cls = null; continue; }
+                            // taken on trust while it had no fields; now that it has, it must have the timer, as a float
+                            MonoField found = cls.Field(TimerField);
+                            if (cls.Fields.Count > 0 && (found == null || !found.IsFloat)) { cls = null; continue; }
                             Log("using " + (cls.Il2Cpp ? "IL2CPP Il2CppClass 0x" + cls.Klass.ToString("X")
                                                        : "Mono MonoClass 0x" + cls.Klass.ToString("X") + ", vtable 0x" + cls.VTable.ToString("X"))
                                 + ", fields: " + FieldList(cls));
@@ -361,6 +371,13 @@ namespace BPChecklist
             {
                 if (mem != null) mem.Dispose();
             }
+        }
+
+        // The game process is gone (or not attached yet). lastGood is kept: that day is not banked yet, and only a lower
+        // timer from the relaunched game banks it. ResetRun clears it for a new run.
+        void ForgetProcess()
+        {
+            lock (gate) { prevTimer = float.NaN; active = false; }
         }
 
         // ---- timer bookkeeping (same logic as the autosplitter: start on 0 -> counting, accumulate across days)
