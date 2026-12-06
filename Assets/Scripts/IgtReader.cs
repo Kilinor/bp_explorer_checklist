@@ -248,7 +248,8 @@ namespace BPChecklist
                                 if (c.Rejected != null) continue;
                                 MonoClassReader.Resolve(mem, c);
                                 if (!c.Ready) continue;
-                                if (c.Field(TimerField) != null) { cls = c; break; }        // the real StatsLogger
+                                var t = c.Field(TimerField);
+                                if (t != null && t.IsFloat) { cls = c; break; }             // the real StatsLogger
                                 if (fallback == null && c.Fields.Count == 0) fallback = c;  // fields not set up: maybe
                             }
                             if (cls == null) cls = fallback;
@@ -268,7 +269,15 @@ namespace BPChecklist
                             if (cls == null)
                             {
                                 Process(false, false, 0f, 0);
-                                if (IgtHealth.TimerFieldMissing(classes, TimerField))
+                                MonoField wrongType = IgtHealth.WrongTypeTimer(classes, TimerField);
+                                if (wrongType != null)
+                                {
+                                    string what = TimerField + " is not a float (type code 0x" + wrongType.TypeCode.ToString("X2") + ")";
+                                    if (what != lastMissingFields) Log(lastMissingFields = what);
+                                    SetStatus(IgtState.Error, "IGT: error - " + settings.className + "." + what
+                                                              + " (game update?), see igt_log.txt");
+                                }
+                                else if (IgtHealth.TimerFieldMissing(classes, TimerField))
                                 {
                                     var missing = new StringBuilder();
                                     foreach (var c in classes)
@@ -290,8 +299,9 @@ namespace BPChecklist
                         if (!offsetsKnown)
                         {
                             if (cls.Fields.Count == 0) MonoClassReader.Resolve(mem, cls);
-                            // taken on trust while it had no fields; now that it has, it must have the timer
-                            if (cls.Fields.Count > 0 && cls.Field(TimerField) == null) { cls = null; continue; }
+                            // taken on trust while it had no fields; now that it has, it must have the timer, as a float
+                            MonoField found = cls.Field(TimerField);
+                            if (cls.Fields.Count > 0 && (found == null || !found.IsFloat)) { cls = null; continue; }
                             Log("using " + (cls.Il2Cpp ? "IL2CPP Il2CppClass 0x" + cls.Klass.ToString("X")
                                                        : "Mono MonoClass 0x" + cls.Klass.ToString("X") + ", vtable 0x" + cls.VTable.ToString("X"))
                                 + ", fields: " + FieldList(cls));

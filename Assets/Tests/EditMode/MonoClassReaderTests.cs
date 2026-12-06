@@ -142,6 +142,54 @@ namespace BPChecklist.Tests
             Assert.AreEqual(2.5f, t);
         }
 
+        const long TTimer = Base + 0xA40;       // MonoType of _recordTimer alone
+        const int FloatCode = 0x0C, DoubleCode = 0x0D, IntCode = 0x08;
+
+        // the type record: attrs (private) in the low 16 bits, the type code in the byte above
+        static MonoClassCandidate ClassWithTimerType(int typeCode)
+        {
+            var m = Menu();
+            StartRun(m, 1f);
+            PutField(m, 2, TTimer, TimerStr, 0xB0);
+            m.PutInt(TTimer + 8, 0x0001 | (typeCode << 16));
+            var cls = MonoClassReader.Inspect(m, Klass + 0x48);
+            MonoClassReader.Resolve(m, cls);
+            return cls;
+        }
+
+        [Test]
+        public void A_Float_Timer_Is_Accepted()
+        {
+            var cls = ClassWithTimerType(FloatCode);
+            var timer = cls.Field("_recordTimer");
+
+            Assert.AreEqual(FloatCode, timer.TypeCode);
+            Assert.IsTrue(timer.IsFloat);
+            Assert.IsFalse(timer.IsStatic);
+            Assert.IsNull(IgtHealth.WrongTypeTimer(new[] { cls }, "_recordTimer"));
+        }
+
+        [TestCase(DoubleCode)]
+        [TestCase(IntCode)]
+        [TestCase(0)]
+        public void A_Timer_That_Is_Not_A_Float_Is_Reported(int typeCode)
+        {
+            var cls = ClassWithTimerType(typeCode);
+
+            var wrong = IgtHealth.WrongTypeTimer(new[] { cls }, "_recordTimer");
+            Assert.IsNotNull(wrong);
+            Assert.AreEqual(typeCode, wrong.TypeCode);
+        }
+
+        [Test]
+        public void A_Wrong_Type_Waits_While_Another_Class_May_Be_The_Real_One()
+        {
+            var wrong = ClassWithTimerType(DoubleCode);
+
+            Assert.IsNull(IgtHealth.WrongTypeTimer(new[] { wrong, new MonoClassCandidate() }, "_recordTimer"));
+            Assert.IsNull(IgtHealth.WrongTypeTimer(new[] { wrong, ClassWithTimerType(FloatCode) }, "_recordTimer"));
+        }
+
         [Test]
         public void Active_Null_Means_No_Instance()
         {
@@ -185,7 +233,8 @@ namespace BPChecklist.Tests
         {
             PutIl2CppField(m, 0, BackingStr, TStatic, 0);
             PutIl2CppField(m, 1, RoomStr, TInst, 0x70);
-            PutIl2CppField(m, 2, TimerStr, TInst, 0xB0);
+            PutIl2CppField(m, 2, TimerStr, TTimer, 0xB0);
+            m.PutInt(TTimer + 8, 0x0001 | (FloatCode << 16));
             m.PutInt(TStatic + 8, 0x0011);              // static | private
             m.PutInt(TInst + 8, 0x0001);
             m.PutLong(K2 + 0x80, Fields2);              // fields
@@ -231,6 +280,7 @@ namespace BPChecklist.Tests
             Assert.IsNotNull(active);
             Assert.AreEqual("<Active>k__BackingField", active.Name);
             Assert.AreEqual(0xB0, cls.Field("_recordTimer").Offset);
+            Assert.IsTrue(cls.Field("_recordTimer").IsFloat);
 
             long used;
             Assert.AreEqual(Inst2, MonoClassReader.ActiveInstance(m, cls, active.Offset, out used));
