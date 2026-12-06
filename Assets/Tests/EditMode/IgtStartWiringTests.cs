@@ -54,6 +54,38 @@ namespace BPChecklist.Tests
         }
 
         [Test]
+        public void IGT_Joins_When_The_Reader_Sees_The_Start_Late()
+        {
+            Call("OnStartIconAppeared");
+            Clocks(run: 60, igt: 61);
+            Call("OnIgtStarted");
+
+            Assert.IsTrue(IgtDriven);
+        }
+
+        [Test]
+        public void IGT_Does_Not_Join_On_A_Later_Day()
+        {
+            Call("OnStartIconAppeared");
+            Clocks(run: 900, igt: 0.52);
+            Call("OnIgtStarted");
+
+            Assert.IsFalse(IgtDriven);
+        }
+
+        [Test]
+        public void IGT_Does_Not_Join_On_A_Later_Day_Seen_Again()
+        {
+            Call("OnStartIconAppeared");
+            Clocks(run: 900, igt: 0.52);
+            Call("OnIgtStarted");
+            Clocks(run: 0, igt: 0);
+            Call("OnIgtStarted");
+
+            Assert.IsFalse(IgtDriven);
+        }
+
+        [Test]
         public void IGT_Does_Not_Join_A_Run_Started_By_Hand()
         {
             Call("OnStartPauseClicked");
@@ -73,6 +105,14 @@ namespace BPChecklist.Tests
         }
 
         bool IgtDriven { get { return (bool)appType.GetField("igtDriven", Hidden).GetValue(app); } }
+
+        // seconds on the run clock and on the game's timer, as OnIgtStarted will read them
+        void Clocks(double run, double igt)
+        {
+            ((ProgressData)appType.GetField("progress", Hidden).GetValue(app)).rta = run;
+            object reader = appType.GetField("igt", Hidden).GetValue(app);
+            reader.GetType().GetField("current", Hidden).SetValue(reader, igt);
+        }
 
         void Call(string method, params object[] args) { appType.GetMethod(method, Hidden).Invoke(app, args); }
 

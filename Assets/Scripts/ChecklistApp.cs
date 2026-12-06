@@ -130,6 +130,7 @@ namespace BPChecklist
         IgtReader igt;                // the game's own timer, read from its memory
         bool igtDriven;               // IGT started or joined this run, so progress.elapsed follows the game's timer
         bool awaitingIgt;             // the step-counter watcher started this run; IGT has yet to see the same start
+        const float SameStartSeconds = 10f; // IGT and the run clock this close are counting from the same start
 
         // ------------------------------------------------------------------ lifecycle
 
@@ -451,7 +452,14 @@ namespace BPChecklist
 
         void OnIgtStarted()
         {
-            if (running && awaitingIgt) { igtDriven = true; awaitingIgt = false; return; } // same Day 1 start, seen second
+            if (running && awaitingIgt)
+            {
+                // The same Day 1 start, seen second: join. A reader that missed Day 1 fires on a later day instead,
+                // with a timer that lacks the earlier days, so it joins only if the two clocks agree.
+                awaitingIgt = false;
+                igtDriven = Mathf.Abs(igt.TotalSeconds - RunTime) < SameStartSeconds;
+                return;
+            }
             if (running || progress.elapsed > 0.01f) return; // only a fresh run can start
             igtDriven = true;
             StartRun(igt.TotalSeconds);
