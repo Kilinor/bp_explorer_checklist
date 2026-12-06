@@ -108,6 +108,28 @@ namespace BPChecklist.Tests
         }
 
         [Test]
+        public void A_Save_Read_With_The_Clock_Still_At_The_Last_Split_Keeps_The_Section_End()
+        {
+            progress.rta = 5400.123;
+            other.done = true;
+            other.time = (float)progress.rta; // the stop's split; the save then ticks the trophy step
+
+            ReadSave();
+
+            Assert.AreEqual("1:30:00", SectionHeader());
+        }
+
+        [Test]
+        public void A_Section_Finished_Before_The_Run_Shows_The_Count()
+        {
+            other.done = true;
+
+            ReadSave();
+
+            Assert.AreEqual("2/2", SectionHeader());
+        }
+
+        [Test]
         public void A_Save_Read_During_The_Run_Stamps_The_Split()
         {
             progress.rta = 90;

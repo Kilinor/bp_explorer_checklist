@@ -695,8 +695,8 @@ namespace BPChecklist
                 bool complete = sv.ids.Count > 0 && d == sv.ids.Count;
 
                 sv.chevron.sprite = UiSprites.Get(sv.collapsed ? UiSprites.Icon.ChevronRight : UiSprites.Icon.ChevronDown);
-                // finished: when, unless no step has a split or one without was noticed no earlier than the last split
-                sv.headerRight.text = complete && sectionEnd > unsplitEnd ? FormatTime(sectionEnd, false) : d + "/" + sv.ids.Count;
+                // finished: when, unless no step has a split or one without was noticed with the clock past the last split
+                sv.headerRight.text = complete && sectionEnd > 0f && sectionEnd >= unsplitEnd ? FormatTime(sectionEnd, false) : d + "/" + sv.ids.Count;
                 sv.headerRight.color = complete ? DoneColor : MutedColor;
                 sv.headerGo.SetActive(!compact || anyVisible || hiddenDone > 0);
 
