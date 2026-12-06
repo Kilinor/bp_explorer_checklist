@@ -36,7 +36,7 @@ Follows the speedrun.com rules for Blue Prince / Explorer%:
 1. Start the game and this app. Open Settings: the IGT line shows what it is doing (`waiting for the game` > `searching the game's memory` > `reading`).
 2. The first search takes a few seconds. `igt_log.txt` (in the data folder printed on launch) records every step: how many matches each scan found, the object it picked, and the timer values. **Send that file if IGT doesn't attach.**
 3. Linux/Proton: reading another process needs `sudo sysctl kernel.yama.ptrace_scope=0` (or run both as the same user with that allowed).
-4. If the log shows candidates but the number is wrong, adjust `timerOffset` in `igt.json`.
+4. If the log shows candidates but the number is wrong, send that file too. Changing `timerOffset` in `igt.json` won't help: the timer's position comes from the game's own field list, and that setting is only a fallback for a class that lists no fields.
 
 The header shows `IGT error` when the game's memory can't be read (permissions), when `StatsLogger` no longer has `_recordTimer` (the log then lists its fields) or has it as something other than a float (the log gives its type code), or when a run has been timed for a minute without `StatsLogger` being found.
 
