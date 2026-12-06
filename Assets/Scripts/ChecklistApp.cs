@@ -749,8 +749,8 @@ namespace BPChecklist
             if (igtText != null)
             {
                 bool igtLive = igt != null && igt.Enabled && igt.Active;
-                bool showIgt = igtDriven || igtLive;
-                string igtLabel = showIgt ? "IGT " + FormatTime(progress.elapsed, true) : "IGT  --";
+                // progress.elapsed is the game's time only when IGT started this run; otherwise it is the app's own clock
+                string igtLabel = IgtLine.Text(igtDriven, igtDriven ? FormatTime(progress.elapsed, true) : "");
                 if (igtText.text != igtLabel) igtText.text = igtLabel;
                 igtText.color = igtDriven && igtLive ? AccentColor : MutedColor;
             }
