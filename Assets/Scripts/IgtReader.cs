@@ -33,6 +33,11 @@ namespace BPChecklist
             public float startLimitSeconds = 120f;                     // a newly seen timer below this can still start the run
         }
 
+        // What earlier versions wrote to igt.json on first launch. Finding one of these there does not mean the user chose
+        // it, so the built-in value applies. They stay as they are when a built-in value above changes.
+        const string OldProcessName = "BLUE PRINCE", OldClassName = "StatsLogger";
+        const int OldTimerOffset = 176;
+
         public event Action Started;   // main thread: the in-game timer began counting from 0
 
         public bool Enabled { get { return settings != null && settings.enabled; } }
@@ -491,9 +496,9 @@ namespace BPChecklist
                 if (File.Exists(path))
                 {
                     var loaded = JsonUtility.FromJson<Settings>(File.ReadAllText(path));
-                    if (loaded != null) return loaded;
+                    if (loaded != null) return WithBuiltIns(loaded, s);
                 }
-                else File.WriteAllText(path, JsonUtility.ToJson(s, true));
+                else SafeFile.WriteAllText(path, FileText(s));
             }
             catch (Exception e) { Debug.LogWarning("[BPChecklist] igt.json: " + e.Message); }
             return s;
@@ -501,8 +506,27 @@ namespace BPChecklist
 
         void SaveSettings()
         {
-            try { File.WriteAllText(Path.Combine(dataDir, "igt.json"), JsonUtility.ToJson(settings, true)); }
+            try { SafeFile.WriteAllText(Path.Combine(dataDir, "igt.json"), FileText(settings)); }
             catch (Exception e) { Debug.LogWarning("[BPChecklist] Could not save igt.json: " + e.Message); }
+        }
+
+        static Settings WithBuiltIns(Settings loaded, Settings builtIn)
+        {
+            if (string.IsNullOrEmpty(loaded.processName) || loaded.processName == OldProcessName) loaded.processName = builtIn.processName;
+            if (string.IsNullOrEmpty(loaded.className) || loaded.className == OldClassName) loaded.className = builtIn.className;
+            if (loaded.timerOffset == 0 || loaded.timerOffset == OldTimerOffset) loaded.timerOffset = builtIn.timerOffset;
+            return loaded;
+        }
+
+        // built-in values are written as "" or 0, so that a rebuild with new ones takes effect
+        static string FileText(Settings s)
+        {
+            var builtIn = new Settings();
+            var file = JsonUtility.FromJson<Settings>(JsonUtility.ToJson(s));
+            if (file.processName == builtIn.processName) file.processName = "";
+            if (file.className == builtIn.className) file.className = "";
+            if (file.timerOffset == builtIn.timerOffset) file.timerOffset = 0;
+            return JsonUtility.ToJson(file, true);
         }
     }
 }
