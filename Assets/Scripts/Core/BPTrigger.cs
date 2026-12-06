@@ -63,6 +63,11 @@ namespace BPChecklist
             { "Foundation_Elevator_Lowered","field:Foundation Elevator Down" },
             { "Foundation_Drafted",         "room:THE FOUNDATION" },
 
+            // chess: "Chess Power" is the piece chosen now (1 pawn, 2 knight, 3 bishop, 4 rook, 5 queen, 6 king),
+            // so each one has to match exactly
+            { "Chess_Selection_Knight",     "field:Chess Power>=2 && field:Chess Power<=2" },
+            { "Chess_Selection_King",       "field:Chess Power>=6 && field:Chess Power<=6" },
+
             // basement: the reservoir starts at 14 and counts as drained once it is set to 13 (or lower)
             { "Reservoir_Drained",          "field:Reservoir Level<=13" },
 
