@@ -224,6 +224,18 @@ namespace BPChecklist
             cached.fetched = "";
         }
 
+        /// <summary>
+        /// The world record is in `r`, but speedrun.com has no user of that name: keep the record and the verified game ids
+        /// for the cache, with no user or PB, so the header can still show the record after a restart without a connection.
+        /// </summary>
+        public static void MarkUserNotFound(SrcResult r, string fetched)
+        {
+            r.userId = null;
+            r.pb = 0; r.pbPlace = 0; r.pbLink = "";
+            r.fetched = fetched;
+            r.exactMatch = true; // the game id was matched by exact name; without this the saved cache is dropped at the next launch
+        }
+
         /// <summary>The user's personal best on one leaderboard: category, full game, and the chosen subcategories.</summary>
         public static bool ParsePersonalBest(string json, string categoryId, Dictionary<string, string> subcategories,
                                              out double seconds, out int place, out string link)

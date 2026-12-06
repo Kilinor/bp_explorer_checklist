@@ -159,6 +159,12 @@ namespace BPChecklist
                     if (userId == null)
                     {
                         r.userId = null; r.pb = 0; r.pbPlace = 0; r.pbLink = "";
+                        if (error == null)
+                        {
+                            // a real "no such user" (not a failed request): the world record just fetched is worth keeping
+                            SpeedrunCom.MarkUserNotFound(r, DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+                            Save(CachePath, r);
+                        }
                         Finish(error ?? "User \"" + Settings.user + "\" not found on speedrun.com");
                         yield break;
                     }
