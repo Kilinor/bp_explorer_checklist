@@ -16,9 +16,10 @@ namespace BPChecklist
         {
             error = null;
             notRunning = false;
-#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            // the editor runs on its host OS whatever the build target is
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
             return WinProcessMemory.Open(processName, out error, out notRunning);
-#elif UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+#elif UNITY_EDITOR_LINUX || (UNITY_STANDALONE_LINUX && !UNITY_EDITOR)
             return LinuxProcessMemory.Open(processName, out error, out notRunning);
 #else
             error = "reading game memory is only implemented for Windows and Linux";
@@ -26,7 +27,7 @@ namespace BPChecklist
 #endif
         }
 
-#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
         sealed class WinProcessMemory : IProcessMemory
         {
             [StructLayout(LayoutKind.Sequential)]
@@ -62,7 +63,29 @@ namespace BPChecklist
                 catch (Exception e) { error = e.Message; return null; }
                 if (procs.Length == 0) { error = "not running"; notRunning = true; return null; }
 
-                int pid = procs[0].Id;
+                int pid = 0;
+                long bestWs = -1;
+                try
+                {
+                    foreach (var p in procs)
+                    {
+                        try
+                        {
+                            long ws = p.WorkingSet64;
+                            if (pid == 0 || ws > bestWs) { bestWs = ws; pid = p.Id; }
+                        }
+                        catch (Exception)
+                        {
+                            if (pid == 0) try { pid = p.Id; } catch (Exception) { }
+                        }
+                    }
+                }
+                finally
+                {
+                    foreach (var p in procs) p.Dispose();
+                }
+                if (pid <= 0) { error = "not running"; notRunning = true; return null; }
+
                 IntPtr h = OpenProcess(0x0410 /* QUERY_INFORMATION | VM_READ */, false, pid);
                 if (h == IntPtr.Zero)
                 {
@@ -112,7 +135,7 @@ namespace BPChecklist
         }
 #endif
 
-#if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+#if UNITY_EDITOR_LINUX || (UNITY_STANDALONE_LINUX && !UNITY_EDITOR)
         sealed class LinuxProcessMemory : IProcessMemory
         {
             [DllImport("libc", SetLastError = true)] static extern int open(string path, int flags);

@@ -73,5 +73,25 @@ namespace BPChecklist
         public double pbBefore; // the personal best when it finished (0 = there was none), for the result in the header
         public List<ItemState> items = new List<ItemState>();
         public List<string> collapsed = new List<string>(); // titles of collapsed sections
+
+        /// <summary>
+        /// Sets `items` to the checklist's states in its order, followed by the saved ones it has no id for: a misspelt
+        /// key in checklist.json must not erase their ticks at the next save.
+        /// </summary>
+        public void ListItems(IList<string> order, IDictionary<string, ItemState> states)
+        {
+            var list = new List<ItemState>();
+            foreach (var id in order) list.Add(states[id]);
+            if (items != null)
+                foreach (var s in items)
+                    if (s != null && !string.IsNullOrEmpty(s.id) && !states.ContainsKey(s.id)) list.Add(s);
+            items = list;
+        }
+
+        /// <summary>A reset ends the run, also for the saved items the checklist has no id for.</summary>
+        public void DropUnlisted(IDictionary<string, ItemState> states)
+        {
+            items.RemoveAll(s => !states.ContainsKey(s.id));
+        }
     }
 }

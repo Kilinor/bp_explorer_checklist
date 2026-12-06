@@ -14,9 +14,9 @@ The window is small (340 x 580 by default, resizable); everything scales with it
 
 - **Header:** the run time (RTA, the official time) in large type, a status dot, the in-game time (IGT) for reference, steps done with a percentage, a progress bar, and the last split: which step, how long it took (`+3:12`) and when it finished.
 - **Personal best:** under the status, `PB 1:45:12`: your speedrun.com PB for the category, or the best run finished in this app (RTA at the Explorer Trophy, kept in `pb.json` across resets) if that one is faster. It turns red with how far over (`PB +0:12`) once the current run is already slower, and after the trophy shows `NEW PB`, `+0:42 vs PB` or, if the run was paused, `Unofficial (paused)`. Settings > Danger zone can clear the app's own best run.
-- **World record:** under the PB, `WR 1:33:19 Undeleven`, from speedrun.com.
+- **World record:** on its own line below the PB, `WR 1:33:19 Undeleven`, with the holder's name in full, from speedrun.com.
 - **List:** every finished step shows its split time, including the boxes on grouped lines. The current step is highlighted and counts its own time live (`+2:42`). A section heading shows `done/total`, then its finishing time in green once complete. Click a heading to collapse it; "Before the run" collapses itself when the run starts.
-- **Controls:** one wide **Start / Pause / Resume** button (green / amber / green), then icon buttons for **Next** (tick the current step), **Reset** (tap twice: it turns red and asks), the **view** toggle and **Settings**.
+- **Controls:** one wide **Start / Pause / Resume** button (green / amber / green; after the trophy it reads **Finished** and does nothing until Reset), then icon buttons for **Next** (tick the current step), **Reset** (tap twice: it turns red and asks), the **view** toggle and **Settings**.
 - **Stream view** (view toggle) hides finished steps behind an "N completed" line and uses a pure black background for keying in OBS. The controls sit in a strip at the bottom you can crop out.
 - **Settings:** cards for the save file (slot picker, folder), the in-game timer, the start and stop screen watchers (switch, live preview, calibrate) and a danger zone (reset checklist, exit). The X or Esc closes it.
 - Consecutive items with the same `"group"` share a line (`Chess: [ ] Knight [ ] King`). Items with `"count": N` inside a group are counters (`Outer 3/8`).
@@ -25,7 +25,7 @@ The window is small (340 x 580 by default, resizable); everything scales with it
 ## Timing
 Follows the speedrun.com rules for Blue Prince / Explorer%:
 - **Timed in real time (RTA).** The big timer and every split are RTA. The game's in-game time (IGT) is shown underneath for reference only.
-- **Start: the step counter appears on Day 1** of a New Game. Two detectors, whichever fires first: the in-game timer starting to count (read from the game's memory, no LiveSplit) and the step-counter screen watcher (Settings > Calibrate). The clock is back-dated by each detector's lag.
+- **Start: the step counter appears on Day 1** of a New Game. Two detectors, whichever fires first: the in-game timer starting to count (read from the game's memory, no LiveSplit) and the step-counter screen watcher (Settings > Calibrate). The clock is back-dated by each detector's lag. After Reset, the in-game timer that was already running does not start the clock again; the app waits for a new one (or one back near 0).
 - **End: the frame the Explorer Trophy disappears from the table after being clicked** (before the award screen). Seen through the award title card, then back-dated; accurate to about a frame or two.
 - The submitted time should still come from your video; this app is a guide.
 - The app only reads the game's memory and the screen and never changes the game, the same as an auto-splitter (which the rules allow).
@@ -54,7 +54,7 @@ Keyboard shortcuts work with either input backend. To move off the legacy Input 
 Edit-mode tests live in `Assets/Tests/EditMode` (Window > General > Test Runner > EditMode). The pure logic (`BPTrigger`, `BPSaveReader`, models) is in the `BPChecklist.Core` assembly so it can be tested.
 
 ## Save-file autotracking
-Reads the game's save (`MtHollyBlueprint.es3`) and auto-checks items that have a `"trigger"` (`event:Name`, `field:Key>=N`, `room:NAME`). The game writes its save at the end of each in-game day.
+Reads the game's save (`MtHollyBlueprint.es3`) and auto-checks items that have a `"trigger"` (`event:Name`, `field:Key>=N`, `room:NAME`). The game writes its save at the end of each in-game day. If the save can't be read (locked by a sync or antivirus program, say), the app tries again after 2 s, doubling the wait up to a minute.
 
 ## Troubleshooting compile errors
 - **CS0436 / CS1061 about `ItemState`, `ProgressData`, `BPTrigger`**: old copies of scripts that moved into `Assets/Scripts/Core/` are still in `Assets/Scripts/`. Run `sh cleanup_stale_files.sh`.
@@ -64,10 +64,10 @@ Reads the game's save (`MtHollyBlueprint.es3`) and auto-checks items that have a
 ## speedrun.com
 On start-up and every 30 minutes the app looks up the category's leaderboard on speedrun.com (API v1, read-only, no key needed): the world record, and your PB if you enter your speedrun.com name in Settings > speedrun.com. The last result is cached in `speedrun_com_cache.json`, so the header still has the numbers offline.
 
-`speedrun_com.json` holds the settings: `user`, `game` ("Blue Prince"), `category` ("Explorer%"), `refreshMinutes`, `enabled`, and `subcategories`. If the category has subcategories, the leaderboard's default is used, as on the site; to pick another, add `"Variable=Value"` entries, e.g. `["Version=1.0"]`.
+`speedrun_com.json` holds the settings: `user`, `game` ("Blue Prince"), `category` ("Explorer%"), `refreshMinutes`, `enabled`, and `subcategories`. If the category has subcategories, the leaderboard's default is used, as on the site; to pick another, add `"Variable=Value"` entries, e.g. `["Version=1.0"]`. `user` must be your speedrun.com name (case doesn't matter) and `game` the game's name or abbreviation: a near match is not used.
 
 ## Config files
-If `checklist.json` can't be read or has no items, the header shows "Bad checklist" and nothing is written to `progress.json` until the file is fixed and the app restarted.
+If `checklist.json` can't be read or has no items, the header shows "Bad checklist" and nothing is written to `progress.json` until the file is fixed and the app restarted. Saved ticks whose id is not in `checklist.json` (a misspelt key, say) stay in `progress.json` and come back when the item does; Reset clears them.
 
 Created in Unity's `Application.persistentDataPath` on first run (printed to the console): `checklist.json`, `progress.json`, `autotrack.json`, `event_aliases.json`, `watch_start.json`, `watch_stop.json`, `igt.json`, `speedrun_com.json`, `speedrun_com_cache.json`, plus diagnostics `save_fields.txt`, `event_map.txt`, `events_log.txt`, `igt_log.txt`.
 

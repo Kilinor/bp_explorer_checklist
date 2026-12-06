@@ -82,20 +82,20 @@ namespace BPChecklist
             pbText.horizontalOverflow = HorizontalWrapMode.Overflow; // "Unofficial (paused)" must not wrap
             Place(pbText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-12, -20), new Vector2(130, 16));
 
-            // world record from speedrun.com
+            // world record from speedrun.com, on a full-width line below the timer so the holder's name is never cut
             wrText = NewText("WorldRecord", header, "", 11, TextAnchor.MiddleRight, MutedColor);
             wrText.horizontalOverflow = HorizontalWrapMode.Overflow;
-            Place(wrText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-12, -35), new Vector2(130, 15));
+            Place(wrText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-12, -52), new Vector2(336, 15));
 
-            // second line: IGT on the left, progress on the right
+            // next line: IGT on the left, progress on the right
             igtText = NewText("Igt", header, "", 12, TextAnchor.MiddleLeft, MutedColor);
-            Place(igtText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(14, -52), new Vector2(190, 18));
+            Place(igtText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(14, -67), new Vector2(190, 18));
             progressText = NewText("Progress", header, "", 12, TextAnchor.MiddleRight, MutedColor);
-            Place(progressText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-12, -52), new Vector2(150, 18));
+            Place(progressText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-12, -67), new Vector2(150, 18));
 
             // progress bar
             var barBg = NewRect("BarBg", header);
-            Place(barBg, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -75), new Vector2(-24, 4));
+            Place(barBg, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -90), new Vector2(-24, 4));
             Fill(barBg, TrackColor, 2f);
             barFill = NewRect("BarFill", barBg);
             barFill.anchorMin = Vector2.zero;
@@ -106,9 +106,9 @@ namespace BPChecklist
             // last split: which step, how long it took, and the split time
             lastSplitName = NewText("LastSplit", header, "", 11, TextAnchor.MiddleLeft, MutedColor);
             lastSplitName.verticalOverflow = VerticalWrapMode.Truncate;
-            Place(lastSplitName.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(12, -85), new Vector2(-160, 18));
+            Place(lastSplitName.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(12, -100), new Vector2(-160, 18));
             lastSplitTime = NewText("LastSplitTime", header, "", 11, TextAnchor.MiddleRight, TextColor);
-            Place(lastSplitTime.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-12, -85), new Vector2(140, 18));
+            Place(lastSplitTime.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-12, -100), new Vector2(140, 18));
         }
 
         // ------------------------------------------------------------------ controls: one primary action, icon buttons for the rest
@@ -157,8 +157,7 @@ namespace BPChecklist
         void UpdateStartLabel()
         {
             if (startBtn == null) return;
-            bool resume = !running && progress.elapsed > 0.01f;
-            startBtn.label.text = running ? "Pause" : resume ? "Resume" : "Start";
+            startBtn.label.text = StartButton.Label(progress, running);
             startBtn.icon.sprite = UiSprites.Get(running ? UiSprites.Icon.Pause : UiSprites.Icon.Play);
             SetFill(startBtn, running ? PauseColor : GoColor);
             Color ink = running ? InkOnLight : TextColor;

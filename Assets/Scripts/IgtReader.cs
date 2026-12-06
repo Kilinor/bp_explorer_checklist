@@ -58,6 +58,7 @@ namespace BPChecklist
         long lastSource;               // address of the object the timer was last read from
         DateTime nextTrace;            // periodic timer trace in the log while armed
         float lastGood = float.NaN;    // last value read, kept across gaps (loads, game restarts) so a rollover still counts
+        int lastStatusCentis = -1;     // avoids re-formatting the status string every 16 ms when unchanged
 
         const string TimerField = "_recordTimer";
         const float StartWindow = 2f;    // a timer below this counts as freshly started
@@ -109,7 +110,8 @@ namespace BPChecklist
         /// <summary>New run: forget the accumulated days and wait for the next start.</summary>
         public void ResetRun()
         {
-            lock (gate) { baseTimer = 0; current = 0; armed = true; sawZero = false; prevTimer = float.NaN; lastGood = float.NaN; lastSource = 0; }
+            // lastSource is kept: the timer still running from the abandoned run must not count as a new one
+            lock (gate) { baseTimer = 0; current = 0; armed = true; sawZero = false; startedPending = false; prevTimer = float.NaN; lastGood = float.NaN; }
         }
 
         /// <summary>Search the game's memory again.</summary>
@@ -206,11 +208,14 @@ namespace BPChecklist
                             if (cancelled()) break;
 
                             // keep what we had (resolved state) for classes already known
-                            var merged = new List<MonoClassCandidate>();
+                            var oldByPtr = new Dictionary<long, MonoClassCandidate>();
+                            if (classes != null)
+                                foreach (var o in classes) oldByPtr[o.NamePtrAt] = o;
+                            var merged = new List<MonoClassCandidate>(found.Count);
                             foreach (var c in found)
                             {
-                                var old = classes == null ? null : classes.Find(o => o.NamePtrAt == c.NamePtrAt && o.Klass == c.Klass);
-                                merged.Add(old ?? c);
+                                MonoClassCandidate old;
+                                merged.Add(oldByPtr.TryGetValue(c.NamePtrAt, out old) && old.Klass == c.Klass ? old : c);
                             }
                             classes = merged;
 
@@ -318,9 +323,20 @@ namespace BPChecklist
                             have = IgtDiscovery.SaneTimer(cur);
 
                         Process(have, activeObj != 0, cur, activeObj);
-                        SetStatus(have ? IgtState.Reading : IgtState.Standby, have
-                            ? "IGT: reading  " + cur.ToString("0.00") + " s"
-                            : "IGT: found " + settings.className + ", waiting for a run to start");
+                        if (have)
+                        {
+                            int centis = (int)(cur * 100f);
+                            if (State != IgtState.Reading || centis != lastStatusCentis)
+                            {
+                                lastStatusCentis = centis;
+                                SetStatus(IgtState.Reading, "IGT: reading  " + cur.ToString("0.00") + " s");
+                            }
+                        }
+                        else if (State != IgtState.Standby)
+                        {
+                            lastStatusCentis = -1;
+                            SetStatus(IgtState.Standby, "IGT: found " + settings.className + ", waiting for a run to start");
+                        }
 
                         if (activeObj == 0)
                         {
@@ -366,7 +382,7 @@ namespace BPChecklist
                     if (!objectPresent && armed) sawZero = true;   // no active day: the next counting timer can be a start
                     active = false;
                     prevTimer = float.NaN;                         // lastGood is kept on purpose
-                    Trace("no timer (" + (objectPresent ? "object present, value not a timer" : "no active object") + ")");
+                    if (TraceDue()) Trace("no timer (" + (objectPresent ? "object present, value not a timer" : "no active object") + ")");
                     return;
                 }
 
@@ -403,8 +419,8 @@ namespace BPChecklist
                         Log("run start: in-game timer counting " + prevTimer.ToString("0.000") + " -> " + cur.ToString("0.000")
                             + " s (clock back-dated by that much)");
                     }
-                    else Trace("armed: timer " + cur.ToString("0.000") + (counting ? " counting" : " not moving")
-                               + (sawZero ? "" : ", waiting for a fresh timer"));
+                    else if (TraceDue()) Trace("armed: timer " + cur.ToString("0.000") + (counting ? " counting" : " not moving")
+                                               + (sawZero ? "" : ", waiting for a fresh timer"));
                 }
 
                 prevTimer = cur;
@@ -415,6 +431,8 @@ namespace BPChecklist
         }
 
         // at most one trace line every 5 s, so the log shows what the reader saw without flooding
+        bool TraceDue() { return DateTime.UtcNow >= nextTrace; }
+
         void Trace(string what)
         {
             if (DateTime.UtcNow < nextTrace) return;

@@ -94,7 +94,7 @@ namespace BPChecklist
         // layout
         bool compact;
         GameObject canvasGo;
-        int HeaderH { get { return 108; } }   // same compact header in both views
+        int HeaderH { get { return 123; } }   // same compact header in both views
         int FooterH { get { return 50; } }
 
         Font font;
@@ -239,6 +239,9 @@ namespace BPChecklist
         void InitWindow()
         {
 #if !UNITY_EDITOR
+            // cap frame rate so broken vsync (e.g. Wine) doesn't spin the UI loop uncapped
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = 60;
             // small windowed area by default (the user can still resize it)
             if (Screen.fullScreenMode != FullScreenMode.Windowed) Screen.fullScreenMode = FullScreenMode.Windowed;
             if (!PlayerPrefs.HasKey(WindowInitPref))
@@ -358,8 +361,7 @@ namespace BPChecklist
                 }
             }
 
-            progress.items = new List<ItemState>();
-            foreach (var id in order) progress.items.Add(states[id]);
+            progress.ListItems(order, states);
         }
 
         void Save()
@@ -450,6 +452,7 @@ namespace BPChecklist
 
         void OnStartPauseClicked()
         {
+            if (!StartButton.Enabled(progress)) return; // resuming a finished run would lose its finish
             if (!running && progress.elapsed <= 0.01f) { StartRun(0f); return; }
             if (!running && !progress.finished) stopWatcher.Arm(); // resumed, maybe after a relaunch: StartRun never ran
             running = !running;
@@ -487,6 +490,7 @@ namespace BPChecklist
             progress.finished = false;
             progress.pbBefore = 0;
             RunStop.NewRun(progress);
+            progress.DropUnlisted(states);
             foreach (var kv in states) { kv.Value.done = false; kv.Value.time = 0f; kv.Value.count = 0; }
             foreach (var kv in rows) kv.Value.toggle.SetIsOnWithoutNotify(false);
 
@@ -746,7 +750,8 @@ namespace BPChecklist
             {
                 bool igtLive = igt != null && igt.Enabled && igt.Active;
                 bool showIgt = igtDriven || igtLive;
-                igtText.text = showIgt ? "IGT " + FormatTime(progress.elapsed, true) : "IGT  --";
+                string igtLabel = showIgt ? "IGT " + FormatTime(progress.elapsed, true) : "IGT  --";
+                if (igtText.text != igtLabel) igtText.text = igtLabel;
                 igtText.color = igtDriven && igtLive ? AccentColor : MutedColor;
             }
         }
@@ -829,15 +834,9 @@ namespace BPChecklist
             if (src != null && src.Settings.enabled)
             {
                 var r = src.Result;
-                wr = r != null && r.wr > 0 ? "WR " + FormatTime((float)r.wr, false) + " " + ShortName(r.wrPlayer) : "WR  --";
+                wr = r != null && r.wr > 0 ? "WR " + FormatTime((float)r.wr, false) + " " + r.wrPlayer : "WR  --";
             }
             if (wrText.text != wr) wrText.text = wr;
-        }
-
-        static string ShortName(string name)
-        {
-            if (string.IsNullOrEmpty(name)) return "";
-            return name.Length <= 10 ? name : name.Substring(0, 9) + "\u2026";
         }
 
         /// <summary>The official run time: real time since the step counter appeared on Day 1.</summary>

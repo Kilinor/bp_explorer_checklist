@@ -56,8 +56,30 @@ namespace BPChecklist
     /// </summary>
     public static class IgtDiscovery
     {
-        public const int ChunkSize = 4 * 1024 * 1024;
+        public const int ChunkSize = 256 * 1024;
         const int MaxHits = 100000;
+
+        [ThreadStatic] static byte[] tlsScanBytes;
+        [ThreadStatic] static long[] tlsScanWords;
+        [ThreadStatic] static byte[] tls4;
+        [ThreadStatic] static byte[] tls8;
+        [ThreadStatic] static byte[] tlsVTable;
+
+        static byte[] ScanByteBuffer(int minSize)
+        {
+            if (tlsScanBytes == null || tlsScanBytes.Length < minSize) tlsScanBytes = new byte[minSize];
+            return tlsScanBytes;
+        }
+
+        static long[] ScanWordBuffer(int minLen)
+        {
+            if (tlsScanWords == null || tlsScanWords.Length < minLen) tlsScanWords = new long[minLen];
+            return tlsScanWords;
+        }
+
+        static byte[] Buf4() { return tls4 ?? (tls4 = new byte[4]); }
+        static byte[] Buf8() { return tls8 ?? (tls8 = new byte[8]); }
+        static byte[] VTableBuf() { return tlsVTable ?? (tlsVTable = new byte[0x300]); }
 
         // ------------------------------------------------------------------ scanning primitives
 
@@ -65,7 +87,7 @@ namespace BPChecklist
         {
             var hits = new List<long>();
             if (needle == null || needle.Length == 0) return hits;
-            var buf = new byte[ChunkSize + needle.Length];
+            var buf = ScanByteBuffer(ChunkSize + needle.Length);
 
             foreach (var r in mem.Regions())
             {
@@ -109,8 +131,8 @@ namespace BPChecklist
             long lo = long.MaxValue, hi = long.MinValue;
             foreach (long t in targets) { if (t < lo) lo = t; if (t > hi) hi = t; }
 
-            var buf = new byte[ChunkSize];
-            var words = new long[ChunkSize / 8];
+            var buf = ScanByteBuffer(ChunkSize);
+            var words = ScanWordBuffer(ChunkSize / 8);
 
             foreach (var r in mem.Regions())
             {
@@ -140,13 +162,13 @@ namespace BPChecklist
 
         public static long ReadLong(IProcessMemory mem, long address)
         {
-            var b = new byte[8];
+            var b = Buf8();
             return mem.Read(address, b, 8) < 8 ? 0 : BitConverter.ToInt64(b, 0);
         }
 
         public static bool TryReadFloat(IProcessMemory mem, long address, out float value)
         {
-            var b = new byte[4];
+            var b = Buf4();
             if (mem.Read(address, b, 4) < 4) { value = 0f; return false; }
             value = BitConverter.ToSingle(b, 0);
             return true;
@@ -304,7 +326,7 @@ namespace BPChecklist
             res.ChainSlot = 0;
             foreach (long h in res.VTables)
             {
-                var buf = new byte[0x300];
+                var buf = VTableBuf();
                 int got = mem.Read(h, buf, buf.Length);
                 for (int i = 0x30; i + 8 <= got; i += 8)
                 {
@@ -343,7 +365,7 @@ namespace BPChecklist
             float timer;
             if (!TryReadFloat(mem, o + opt.TimerOffset, out timer) || !SaneTimer(timer)) return false;
 
-            var b4 = new byte[4];
+            var b4 = Buf4();
             if (mem.Read(o + opt.RoomIdOffset, b4, 4) < 4) return false;
             int room = BitConverter.ToInt32(b4, 0);
             if (room < -1 || room > 4096) return false;

@@ -84,6 +84,11 @@ namespace BPChecklist
         const int ClassBytes = 0x300;                          // how much of the MonoClass is searched for pointers
         static readonly int[] SlotArrayOffsets = { 0x48, 0x40, 0x50, 0x38 };
 
+        [ThreadStatic] static byte[] tlsClass;
+        [ThreadStatic] static byte[] tls4;
+        [ThreadStatic] static byte[] tlsAscii;
+        [ThreadStatic] static StringBuilder tlsSb;
+
         /// <summary>Every pointer to one of the name strings, checked against the MonoClass layout.</summary>
         public static List<MonoClassCandidate> FindClasses(IProcessMemory mem, List<long> nameStrings, Func<bool> cancelled)
         {
@@ -152,7 +157,7 @@ namespace BPChecklist
         public static void Resolve(IProcessMemory mem, MonoClassCandidate c)
         {
             if (c.Klass == 0) return;
-            var block = new byte[ClassBytes];
+            var block = tlsClass ?? (tlsClass = new byte[ClassBytes]);
             int got = mem.Read(c.Klass, block, block.Length);
             got -= got % 8;
 
@@ -287,18 +292,20 @@ namespace BPChecklist
 
         public static int ReadInt(IProcessMemory mem, long address)
         {
-            var b = new byte[4];
+            var b = tls4 ?? (tls4 = new byte[4]);
             return mem.Read(address, b, 4) < 4 ? 0 : BitConverter.ToInt32(b, 0);
         }
 
         /// <summary>A zero-terminated ASCII identifier/string, or null if it isn't one.</summary>
         public static string ReadAscii(IProcessMemory mem, long address, int max)
         {
-            if (!LooksLikeAddress(address)) return null;
-            var b = new byte[max];
+            if (!LooksLikeAddress(address) || max <= 0) return null;
+            if (tlsAscii == null || tlsAscii.Length < max) tlsAscii = new byte[max];
+            var b = tlsAscii;
             int got = mem.Read(address, b, max);
             if (got <= 0) return null;
-            var sb = new StringBuilder();
+            var sb = tlsSb ?? (tlsSb = new StringBuilder());
+            sb.Clear();
             for (int i = 0; i < got; i++)
             {
                 if (b[i] == 0) return sb.ToString();

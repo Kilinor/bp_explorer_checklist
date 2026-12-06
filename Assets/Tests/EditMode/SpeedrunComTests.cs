@@ -126,6 +126,52 @@ namespace BPChecklist.Tests
         }
 
         [Test]
+        public void A_Single_Result_Must_Still_Match()
+        {
+            string users = @"{""data"":[{""id"":""a1"",""names"":{""international"":""Kilinor2""}}]}";
+            Assert.IsNull(SpeedrunCom.PickUser(users, "kilinor"));
+            Assert.AreEqual("a1", SpeedrunCom.PickUser(users, "KILINOR2"));
+
+            string games = @"{""data"":[{""id"":""xyz11"",""names"":{""international"":""Blue Prince Category Extensions""},""abbreviation"":""blue_prince_ce""}]}";
+            Assert.IsNull(SpeedrunCom.PickGame(games, "Blue Prince"));
+            Assert.AreEqual("xyz11", SpeedrunCom.PickGame(games, "blue_prince_ce"));
+        }
+
+        [Test]
+        public void A_Cache_From_Before_Exact_Matching_Is_Forgotten()
+        {
+            var old = new SrcResult
+            {
+                gameId = "g",
+                userId = "u",
+                wr = 5599,
+                wrPlayer = "A",
+                wrLink = "w",
+                pb = 6000,
+                pbPlace = 3,
+                pbLink = "p",
+                fetched = "2026-12-01 10:00"
+            };
+            SpeedrunCom.DropUnverified(old);
+            Assert.IsNull(old.gameId);
+            Assert.IsNull(old.userId);
+            Assert.AreEqual(0.0, old.wr);             // may be another game's
+            Assert.AreEqual("", old.wrPlayer);
+            Assert.AreEqual("", old.wrLink);
+            Assert.AreEqual(0.0, old.pb);             // may be another player's
+            Assert.AreEqual(0, old.pbPlace);
+            Assert.AreEqual("", old.pbLink);
+            Assert.AreEqual("", old.fetched);         // nothing cached is left to date
+
+            var current = new SrcResult { gameId = "g", userId = "u", wr = 5599, pb = 6000, exactMatch = true };
+            SpeedrunCom.DropUnverified(current);
+            Assert.AreEqual("g", current.gameId);
+            Assert.AreEqual("u", current.userId);
+            Assert.AreEqual(5599.0, current.wr);
+            Assert.AreEqual(6000.0, current.pb);
+        }
+
+        [Test]
         public void Local_Run_Only_Wins_When_Faster()
         {
             bool local;
