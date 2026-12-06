@@ -57,7 +57,7 @@ namespace BPChecklist
         string lastAttachError;        // logged once per distinct reason, not every retry
         long lastSource;               // address of the object the timer was last read from
         DateTime nextTrace;            // periodic timer trace in the log while armed
-        float lastGood = float.NaN;    // last value read, kept across gaps so a day rollover during a load still counts
+        float lastGood = float.NaN;    // last value read, kept across gaps (loads, game restarts) so a rollover still counts
         int lastStatusCentis = -1;     // avoids re-formatting the status string every 16 ms when unchanged
 
         const string TimerField = "_recordTimer";
@@ -154,7 +154,7 @@ namespace BPChecklist
                             if (mem != null) { Log("game process ended"); mem.Dispose(); mem = null; }
                             names = null; classes = null; cls = null; offsetsKnown = false; staticUsed = 0;
                             lastClassKey = lastResolveState = lastMissingFields = null;
-                            lock (gate) { prevTimer = float.NaN; lastGood = float.NaN; active = false; }
+                            ForgetProcess();
 
                             string err;
                             bool notRunning;
@@ -361,6 +361,13 @@ namespace BPChecklist
             {
                 if (mem != null) mem.Dispose();
             }
+        }
+
+        // The game process is gone (or not attached yet). lastGood is kept: that day is not banked yet, and only a lower
+        // timer from the relaunched game banks it. ResetRun clears it for a new run.
+        void ForgetProcess()
+        {
+            lock (gate) { prevTimer = float.NaN; active = false; }
         }
 
         // ---- timer bookkeeping (same logic as the autosplitter: start on 0 -> counting, accumulate across days)
