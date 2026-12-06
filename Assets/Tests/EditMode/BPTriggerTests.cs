@@ -194,6 +194,20 @@ namespace BPChecklist.Tests
         }
 
         [Test]
+        public void Chess_Selection_Matches_Only_The_Chosen_Piece()
+        {
+            for (int power = 0; power <= 6; power++)
+            {
+                var s = Snap();
+                s.fields["Chess Power"] = power.ToString();
+                Assert.AreEqual(power == 2, BPTrigger.Evaluate("event:Chess_Selection_Knight", s), "knight, power " + power);
+                Assert.AreEqual(power == 6, BPTrigger.Evaluate("event:Chess_Selection_King", s), "king, power " + power);
+            }
+            Assert.IsFalse(BPTrigger.Evaluate("event:Chess_Selection_Knight", Snap()));   // field absent
+            Assert.IsFalse(BPTrigger.Evaluate("event:Chess_Selection_King", Snap()));
+        }
+
+        [Test]
         public void Field_Maximum_Operator()
         {
             var s = Snap();
