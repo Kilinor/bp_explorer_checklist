@@ -130,7 +130,7 @@ namespace BPChecklist
         }
 
         /// <summary>How long ago the first matching/non-matching sample was, when the event fires.</summary>
-        public float LeadSeconds { get { return settings == null ? 0f : Mathf.Max(0, settings.confirmSamples - 1) * settings.sampleSeconds; } }
+        public float LeadSeconds { get; private set; }
 
         Settings settings;
         string dataDir;
@@ -139,7 +139,7 @@ namespace BPChecklist
 
         bool armed;
         int stage;          // Appear: 0 waiting for absence, 1 ready.  Disappear: 0 waiting to see it, 1 seen.
-        int count;
+        readonly SampleStreak streak = new SampleStreak();
         float nextSample;
         float calibrateAt = -1f;
         bool windowFound;
@@ -167,10 +167,10 @@ namespace BPChecklist
         }
 
         /// <summary>Start waiting for the event (a new run is about to begin / is running).</summary>
-        public void Arm() { armed = true; stage = 0; count = 0; }
+        public void Arm() { armed = true; stage = 0; streak.Break(); }
 
         /// <summary>Stop waiting for the event.</summary>
-        public void Disarm() { armed = false; stage = 0; count = 0; }
+        public void Disarm() { armed = false; stage = 0; streak.Break(); }
 
         public void SetEnabled(bool value)
         {
@@ -352,6 +352,7 @@ namespace BPChecklist
 
             if (calibrateAt > 0f)
             {
+                streak.Break(); // not watching: samples on either side are not "in a row"
                 float left = calibrateAt - Time.unscaledTime;
                 if (left > 0f)
                 {
@@ -365,6 +366,7 @@ namespace BPChecklist
 
             if (!settings.enabled && !PreviewActive)
             {
+                streak.Break();
                 Status = "off";
                 return;
             }
@@ -384,6 +386,7 @@ namespace BPChecklist
             byte[] bgra; int w, h;
             if (!Capture(out bgra, out w, out h))
             {
+                streak.Break();
                 Status = "could not capture the screen (" + CaptureHelp() + ")";
                 return;
             }
@@ -393,6 +396,7 @@ namespace BPChecklist
             if (!HasReference)
             {
                 Score = 0f;
+                streak.Break();
                 Status = "not calibrated - press Calibrate with the picture visible";
                 return;
             }
@@ -405,6 +409,7 @@ namespace BPChecklist
                 if (Mathf.Abs(aspectLive - aspectRef) / aspectRef > 0.1f)
                 {
                     Score = 0f;
+                    streak.Break();
                     Status = "box shape changed (" + w + "x" + h + " vs reference " + refW + "x" + refH + ") - calibrate again";
                     return;
                 }
@@ -428,30 +433,32 @@ namespace BPChecklist
             }
             else Score = Ncc(live, refGray);
             bool present = Score >= settings.threshold;
+            double now = Time.unscaledTimeAsDouble;
 
             if (armed && settings.enabled)
             {
                 if (Mode == WatchMode.Appear)
                 {
                     bool clearlyAbsent = Score < settings.threshold - 0.15f;
-                    if (clearlyAbsent) { stage = 1; count = 0; }
-                    else if (present && stage == 1) { if (++count >= settings.confirmSamples) Fire(); }
-                    else count = 0;
+                    if (clearlyAbsent) { stage = 1; streak.Break(); }
+                    else if (present && stage == 1) { if (streak.Add(now, settings.confirmSamples)) Fire(now); }
+                    else streak.Break();
                 }
                 else
                 {
                     if (stage == 0)
                     {
-                        if (present) { if (++count >= settings.confirmSamples) { stage = 1; count = 0; } }
-                        else count = 0;
+                        if (present) { if (streak.Add(now, settings.confirmSamples)) { stage = 1; streak.Break(); } }
+                        else streak.Break();
                     }
                     else
                     {
-                        if (!present) { if (++count >= settings.confirmSamples) Fire(); }
-                        else count = 0;
+                        if (!present) { if (streak.Add(now, settings.confirmSamples)) Fire(now); }
+                        else streak.Break();
                     }
                 }
             }
+            else streak.Break();
 
             string state;
             if (!settings.enabled) state = "off";
@@ -470,10 +477,11 @@ namespace BPChecklist
             else Status = state;
         }
 
-        void Fire()
+        void Fire(double now)
         {
+            LeadSeconds = (float)streak.Age(now); // measured: samples wait for a frame, so they run late
             armed = false;
-            count = 0;
+            streak.Break();
             if (Triggered != null) Triggered();
         }
 
