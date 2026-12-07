@@ -79,6 +79,18 @@ namespace BPChecklist.Tests
             Assert.IsFalse(File.Exists(reference));
         }
 
+        [Test]
+        public void A_Deleted_Settings_File_Gets_The_Built_In_Settings_Not_The_Backup()
+        {
+            File.WriteAllText(json + ".bak", "{ \"version\": 3, \"relW\": 0.5, \"threshold\": 0.6 }");
+
+            Start();
+
+            Assert.IsTrue(File.Exists(json), "settings file not recreated");
+            Assert.AreEqual(0.288f, Value("relW"));
+            Assert.AreEqual(0.85f, Value("threshold"));
+        }
+
         // what ChecklistApp does with the stop watcher at start-up
         void Start()
         {

@@ -580,9 +580,11 @@ namespace BPChecklist
         Settings LoadSettings(Settings defaults)
         {
             string name = "watch_" + WatchName + ".json";
-            settingsFile = new GuardedFile<Settings>(Path.Combine(dataDir, name), JsonUtility.FromJson<Settings>,
+            string path = Path.Combine(dataDir, name);
+            settingsFile = new GuardedFile<Settings>(path, JsonUtility.FromJson<Settings>,
                 s => JsonUtility.ToJson(s, true), m => Debug.LogWarning("[BPChecklist] " + name + ": " + m));
-            settingsFile.Load();
+            // the backup stands in for a file that does not load, not for one deleted to get the built-in settings back
+            if (File.Exists(path)) settingsFile.Load();
             if (settingsFile.Value != null) return settingsFile.Value;
             if (!SettingsFileBad) settingsFile.Write(defaults);
             return defaults;
