@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace BPChecklist.Tests
 {
@@ -105,6 +108,45 @@ namespace BPChecklist.Tests
             settings.GetType().GetField("enabled").SetValue(settings, false);
             watcherType.GetMethod("Update", HiddenInstance).Invoke(watcher, null);
             Assert.AreEqual("off", (string)watcherType.GetProperty("Status").GetValue(watcher));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void RegionWatcher_Calibrating_From_A_Screenshot_Does_Not_Change_Whether_It_Is_Armed(bool armed)
+        {
+            Type watcherType = Type.GetType("BPChecklist.RegionWatcher, Assembly-CSharp", true);
+            host = new GameObject("RegionWatcherCalibrateTest");
+            Component watcher = host.AddComponent(watcherType);
+
+            object settings = Activator.CreateInstance(watcherType.GetNestedType("Settings", BindingFlags.NonPublic), true);
+            settings.GetType().GetField("relW").SetValue(settings, 0.5f);
+            settings.GetType().GetField("relH").SetValue(settings, 0.5f);
+            watcherType.GetField("settings", HiddenInstance).SetValue(watcher, settings);
+
+            string dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            var shot = new Texture2D(32, 32, TextureFormat.RGBA32, false);
+            try
+            {
+                watcherType.GetField("dataDir", HiddenInstance).SetValue(watcher, dir);
+                string path = Path.Combine(dir, "shot.png");
+                File.WriteAllBytes(path, shot.EncodeToPNG());
+                watcherType.GetMethod(armed ? "Arm" : "Disarm").Invoke(watcher, null);
+                watcherType.GetField("stage", HiddenInstance).SetValue(watcher, 1);
+
+                // the watcher frees its scratch textures with Destroy, which edit mode only logs as an error
+                for (int i = 0; i < 2; i++) LogAssert.Expect(LogType.Error, new Regex("^Destroy may not be called"));
+                var args = new object[] { path, null };
+                Assert.IsTrue((bool)watcherType.GetMethod("CalibrateFromScreenshot").Invoke(watcher, args), (string)args[1]);
+
+                Assert.AreEqual(armed, (bool)watcherType.GetField("armed", HiddenInstance).GetValue(watcher));
+                Assert.AreEqual(0, (int)watcherType.GetField("stage", HiddenInstance).GetValue(watcher));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(shot);
+                Directory.Delete(dir, true);
+            }
         }
 
         [Test]
