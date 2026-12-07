@@ -27,10 +27,8 @@ namespace BPChecklist
             public bool enabled = true;
             public string processName = "BLUE PRINCE";
             public string className = "StatsLogger";
-            public int timerOffset = 176;                              // 0xB0
-            public int[] nameOffsets = { 64, 72, 80, 56, 88 };         // MonoClass.name candidates (0x40, 0x48, 0x50, 0x38, 0x58)
+            public int timerOffset = 176;                              // 0xB0, used only if the class lists no fields
             public int pollMs = 16;
-            public int rescanSeconds = 10;
             public int waitRescanSeconds = 4;                          // while no active StatsLogger is known (menus, loading)
             public float startLimitSeconds = 120f;                     // a newly seen timer below this can still start the run
         }
@@ -493,11 +491,7 @@ namespace BPChecklist
                 if (File.Exists(path))
                 {
                     var loaded = JsonUtility.FromJson<Settings>(File.ReadAllText(path));
-                    if (loaded != null)
-                    {
-                        if (loaded.nameOffsets == null || loaded.nameOffsets.Length == 0) loaded.nameOffsets = s.nameOffsets;
-                        return loaded;
-                    }
+                    if (loaded != null) return loaded;
                 }
                 else File.WriteAllText(path, JsonUtility.ToJson(s, true));
             }
