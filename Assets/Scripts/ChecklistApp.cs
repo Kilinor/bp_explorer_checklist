@@ -122,7 +122,7 @@ namespace BPChecklist
         // save-file autotracking
         BPSaveMonitor monitor;
         readonly Dictionary<string, string> triggers = new Dictionary<string, string>();
-        readonly HashSet<string> autoSuppressed = new HashSet<string>(); // items the user manually unchecked
+        List<string> autoSuppressed { get { return progress.unticked; } } // items the user manually unchecked
         System.DateTime ignoreSavesBeforeUtc = System.DateTime.MinValue;
 
         // timer start/stop
@@ -320,6 +320,7 @@ namespace BPChecklist
             saveLost = progressFile.Lost;
             progress = progressFile.Value ?? new ProgressData();
             if (progress.collapsed == null) progress.collapsed = new List<string>();
+            if (progress.unticked == null) progress.unticked = new List<string>();
 
             var saved = new Dictionary<string, ItemState>();
             if (progress.items != null)
