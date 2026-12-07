@@ -53,7 +53,7 @@ namespace BPChecklist.Tests
 
             object settings = Load();
 
-            Assert.AreEqual("StatsLogger", Value(settings, "className"));
+            Assert.AreEqual(Value(NewSettings(), "className"), Value(settings, "className"));
             string file = File.ReadAllText(Path.Combine(dir, "igt.json"));
             StringAssert.Contains("\"processName\": \"\"", file);
             StringAssert.Contains("\"className\": \"\"", file);
@@ -64,7 +64,10 @@ namespace BPChecklist.Tests
         public void Defaults_Saved_By_An_Older_Version_Follow_New_Built_In_Values()
         {
             AddReader();
-            object saved = NewSettings();   // holds what older versions wrote
+            object saved = NewSettings();
+            Put(saved, "processName", "BLUE PRINCE");   // what older versions wrote, whatever the built-in values are now
+            Put(saved, "className", "StatsLogger");
+            Put(saved, "timerOffset", 176);
             object builtIn = NewSettings();
             Put(builtIn, "processName", "NEW GAME");
             Put(builtIn, "className", "NewLogger");
