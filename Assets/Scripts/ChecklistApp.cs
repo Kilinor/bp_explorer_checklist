@@ -523,19 +523,34 @@ namespace BPChecklist
             if (rv.counterMax > 0)
             {
                 // counter: each click adds one; clicking a finished counter steps it back by one
-                s.count = value ? Mathf.Min(rv.counterMax, s.count + 1) : Mathf.Max(0, rv.counterMax - 1);
-                bool complete = s.count >= rv.counterMax;
-                s.done = complete;
-                s.time = complete ? RunTime : 0f;
-                rv.toggle.SetIsOnWithoutNotify(complete);
-                RefreshAll();
-                Save();
+                SetCount(id, value ? Mathf.Min(rv.counterMax, s.count + 1) : Mathf.Max(0, rv.counterMax - 1));
                 return;
             }
 
             if (value) autoSuppressed.Remove(id); else autoSuppressed.Add(id);
             s.done = value;
             s.time = value ? RunTime : 0f;
+            RefreshAll();
+            Save();
+        }
+
+        // right-click on a counter: one less, whether or not it is finished
+        void OnCounterRightClicked(string id)
+        {
+            var s = states[id];
+            int count = (s.done ? rows[id].counterMax : s.count) - 1;
+            if (count >= 0) SetCount(id, count);
+        }
+
+        void SetCount(string id, int count)
+        {
+            var s = states[id];
+            var rv = rows[id];
+            s.count = count;
+            bool complete = count >= rv.counterMax;
+            s.done = complete;
+            s.time = complete ? RunTime : 0f;
+            rv.toggle.SetIsOnWithoutNotify(complete);
             RefreshAll();
             Save();
         }

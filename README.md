@@ -19,7 +19,7 @@ The window is small (340 x 580 by default, resizable). Everything scales with it
 - **Controls:** one wide **Start / Pause / Resume** button (green / amber / green; after the trophy it reads **Finished** and does nothing until Reset), then icon buttons for **Next** (tick the current step), **Reset** (tap twice: it turns red and asks), the **view** toggle and **Settings**.
 - **Stream view** (view toggle) hides finished steps behind an "N completed" line and uses a pure black background for keying in OBS. The controls sit in a strip at the bottom you can crop out.
 - **Settings:** cards for the save file (slot picker, folder), the in-game timer, the start and stop screen watchers (switch, live preview, calibrate) and a danger zone (reset checklist, exit). The X or Esc closes it.
-- Consecutive items with the same `"group"` share a line (`Chess: [ ] Knight [ ] King`). Items with `"count": N` inside a group are counters (`Outer 3/8`).
+- Consecutive items with the same `"group"` share a line (`Chess: [ ] Knight [ ] King`). Items with `"count": N` inside a group are counters (`Outer 3/8`): click to add one, right-click to take one off. Clicking a finished counter also steps it back.
 - **Ctrl+Q** quits.
 
 ## Timing
