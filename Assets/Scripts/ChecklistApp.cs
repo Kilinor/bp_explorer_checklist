@@ -128,7 +128,9 @@ namespace BPChecklist
         RegionWatcher startWatcher;   // steps icon appears (Day 1)  -> start
         RegionWatcher stopWatcher;    // Explorer's Trophy title card settles -> stop, back-dated to the trophy vanishing
         IgtReader igt;                // the game's own timer, read from its memory
-        bool igtDriven;               // this run was started by IGT, so progress.elapsed follows the game's timer
+        bool igtDriven;               // IGT started or joined this run, so progress.elapsed follows the game's timer
+        bool awaitingIgt;             // the step-counter watcher started this run; IGT has yet to see the same start
+        const float SameStartSeconds = 10f; // IGT and the run clock this close are counting from the same start
 
         // ------------------------------------------------------------------ lifecycle
 
@@ -381,6 +383,7 @@ namespace BPChecklist
             progress.rta = progress.elapsed;          // real time since the game's timer started = the detection lag
             rtaClock = System.Diagnostics.Stopwatch.StartNew();
             running = true;
+            awaitingIgt = false;
             RunStop.NewRun(progress);
             nextSave = Time.unscaledTime + 10f;
             elapsedHistory.Clear();
@@ -440,10 +443,23 @@ namespace BPChecklist
             Save();
         }
 
-        void OnStartIconAppeared() { StartRun(startWatcher.LeadSeconds); }
+        void OnStartIconAppeared()
+        {
+            if (running || progress.elapsed > 0.01f) return;
+            StartRun(startWatcher.LeadSeconds);
+            awaitingIgt = true;
+        }
 
         void OnIgtStarted()
         {
+            if (running && awaitingIgt)
+            {
+                // The same Day 1 start, seen second: join. A reader that missed Day 1 fires on a later day instead,
+                // with a timer that lacks the earlier days, so it joins only if the two clocks agree.
+                awaitingIgt = false;
+                igtDriven = Mathf.Abs(igt.TotalSeconds - RunTime) < SameStartSeconds;
+                return;
+            }
             if (running || progress.elapsed > 0.01f) return; // only a fresh run can start
             igtDriven = true;
             StartRun(igt.TotalSeconds);
@@ -482,6 +498,7 @@ namespace BPChecklist
             startWatcher.Arm();                             // wait for the next steps-icon appearance
             stopWatcher.Disarm();
             igtDriven = false;
+            awaitingIgt = false;
             igt.ResetRun();                                 // forget the accumulated days; wait for the next IGT start
             running = false;
             progress.elapsed = 0f;
@@ -764,8 +781,8 @@ namespace BPChecklist
             if (igtText != null)
             {
                 bool igtLive = igt != null && igt.Enabled && igt.Active;
-                bool showIgt = igtDriven || igtLive;
-                string igtLabel = showIgt ? "IGT " + FormatTime(progress.elapsed, true) : "IGT  --";
+                // progress.elapsed is the game's time only when IGT started this run; otherwise it is the app's own clock
+                string igtLabel = IgtLine.Text(igtDriven, igtDriven ? FormatTime(progress.elapsed, true) : "");
                 if (igtText.text != igtLabel) igtText.text = igtLabel;
                 igtText.color = igtDriven && igtLive ? AccentColor : MutedColor;
             }
