@@ -50,7 +50,7 @@ namespace BPChecklist
     {
         public string id;
         public bool done;
-        public float time;  // run time (seconds) when the item was completed = its split
+        public float time;  // run time (seconds) when the item was completed = its split; <= 0 = no split
         public int count;   // counter items only
     }
 

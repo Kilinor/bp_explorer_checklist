@@ -635,7 +635,9 @@ namespace BPChecklist
                 if (!BPTrigger.Evaluate(trig, snap)) continue;
 
                 st.done = true;
-                st.time = RunTime; // the save is written at end of day, so this is when we noticed
+                // the save is written at end of day, so this is when we noticed. With the clock stopped there is no split:
+                // a negative time is never shown, but records how far the clock had run (0 = before the run)
+                st.time = running ? RunTime : -RunTime;
                 rows[id].toggle.SetIsOnWithoutNotify(true);
                 changed = true;
             }
@@ -659,7 +661,7 @@ namespace BPChecklist
                 if (!st.done) continue;
                 done++;
                 lastDone = id;
-                if (st.time >= lastT) { prevT = lastT < 0f ? 0f : lastT; lastT = st.time; lastSplitId = id; }
+                if (st.time > 0f && st.time >= lastT) { prevT = lastT < 0f ? 0f : lastT; lastT = st.time; lastSplitId = id; }
                 else if (st.time > prevT) prevT = st.time;
             }
             segmentStart = lastT < 0f ? 0f : lastT;
@@ -674,14 +676,14 @@ namespace BPChecklist
                 if (!rv.grouped) rv.rect.gameObject.SetActive(!compact || !st.done || id == lastDone);
 
                 string label = rv.counterMax > 0 ? rv.baseText + "  " + st.count + "/" + rv.counterMax : rv.baseText;
-                if (rv.grouped && st.done)
+                if (rv.grouped && st.done && st.time > 0f)
                     label += " <size=10><color=#8A93A6>" + FormatTime(st.time, false) + "</color></size>";
                 rv.label.text = label;
                 rv.label.color = st.done ? MutedColor : TextColor;
 
                 if (rv.split != null)
                 {
-                    rv.split.text = st.done ? FormatTime(st.time, false) : "";   // the current row is filled live
+                    rv.split.text = st.done && st.time > 0f ? FormatTime(st.time, false) : ""; // current row: filled live
                     rv.split.color = st.done ? MutedColor : AccentColor;
                 }
                 if (rv.edge != null) rv.edge.gameObject.SetActive(isCurrent && !st.done);
@@ -709,12 +711,12 @@ namespace BPChecklist
             foreach (var sv in sections)
             {
                 int d = 0, visibleDone = 0;
-                float sectionEnd = 0f;
+                float sectionEnd = 0f, unsplitEnd = 0f;
                 bool anyVisible = false;
                 foreach (var id in sv.ids)
                 {
                     var st = states[id];
-                    if (st.done) { d++; if (st.time > sectionEnd) sectionEnd = st.time; }
+                    if (st.done) { d++; sectionEnd = Mathf.Max(sectionEnd, st.time); unsplitEnd = Mathf.Max(unsplitEnd, -st.time); }
                     if (rows[id].rect.gameObject.activeInHierarchy)
                     {
                         anyVisible = true;
@@ -725,7 +727,8 @@ namespace BPChecklist
                 bool complete = sv.ids.Count > 0 && d == sv.ids.Count;
 
                 sv.chevron.sprite = UiSprites.Get(sv.collapsed ? UiSprites.Icon.ChevronRight : UiSprites.Icon.ChevronDown);
-                sv.headerRight.text = complete ? FormatTime(sectionEnd, false) : d + "/" + sv.ids.Count;   // finished: when
+                // finished: when, unless no step has a split or one without was noticed with the clock past the last split
+                sv.headerRight.text = complete && sectionEnd > 0f && sectionEnd >= unsplitEnd ? FormatTime(sectionEnd, false) : d + "/" + sv.ids.Count;
                 sv.headerRight.color = complete ? DoneColor : MutedColor;
                 sv.headerGo.SetActive(!compact || anyVisible || hiddenDone > 0);
 
