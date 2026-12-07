@@ -7,7 +7,7 @@ using UnityEngine.UI;
 namespace BPChecklist
 {
     // The settings panel: a sticky title bar with a close button, then cards for the save file, the in-game timer,
-    // the two screen watchers, and a danger zone (reset checklist, exit).
+    // the stop screen watcher, and a danger zone (reset checklist, exit).
     public partial class ChecklistApp
     {
         class SwitchUi
@@ -55,7 +55,6 @@ namespace BPChecklist
             clearPbBtn = null;
             clearPbArmed = false;
             watcherUis.Clear();
-            if (startWatcher != null) startWatcher.PreviewActive = false;
             if (stopWatcher != null) stopWatcher.PreviewActive = false;
         }
 
@@ -114,7 +113,6 @@ namespace BPChecklist
             BuildSaveCard(body);
             BuildTimerCard(body);
             BuildSpeedrunComCard(body);
-            BuildWatcherCard(body, "Start watcher", "Start when the step counter appears (Day 1)", "Auto start", startWatcher);
             BuildWatcherCard(body, "Stop watcher", "Stop when the trophy vanishes from the table (seen via the award title, back-dated)", "Auto stop", stopWatcher);
             BuildDangerCard(body);
         }
@@ -393,12 +391,7 @@ namespace BPChecklist
         void ToggleWatcher(WatcherUi ui)
         {
             ui.w.SetEnabled(!ui.w.Enabled);
-            if (ui.w.Enabled)
-            {
-                // re-arm only when it makes sense for the current run state
-                if (ui.w == startWatcher) { if (!running && progress.elapsed < 0.01f) ui.w.Arm(); }
-                else if (running) ui.w.Arm();
-            }
+            if (ui.w.Enabled && running) ui.w.Arm(); // there is only something to stop while a run is going
             SetSwitch(ui.toggle, ui.w.Enabled);
         }
 
@@ -516,10 +509,8 @@ namespace BPChecklist
             autoSuppressed.Clear();
 
             LoadData();
-            startWatcher.Arm();
             stopWatcher.Disarm();
             igtDriven = false;
-            awaitingIgt = false;
             igt.ResetRun();
             RebuildUI();
             if (monitor != null && monitor.Latest != null) OnSnapshot(monitor.Latest); // re-apply what the save already shows

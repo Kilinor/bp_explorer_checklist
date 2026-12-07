@@ -34,7 +34,6 @@ namespace BPChecklist.Tests
             Set("src", src);
 
             Type watcherType = Type.GetType("BPChecklist.RegionWatcher, Assembly-CSharp", true);
-            Set("startWatcher", host.AddComponent(watcherType));
             Set("stopWatcher", host.AddComponent(watcherType));
             Set("igt", host.AddComponent(Type.GetType("BPChecklist.IgtReader, Assembly-CSharp", true)));
 
@@ -45,44 +44,15 @@ namespace BPChecklist.Tests
         public void TearDown() { UnityEngine.Object.DestroyImmediate(host); }
 
         [Test]
-        public void IGT_Joins_A_Run_The_Step_Counter_Watcher_Started()
+        public void IGT_Starts_A_Fresh_Run_Back_Dated_By_Its_Own_Timer()
         {
-            Call("OnStartIconAppeared");
+            Clocks(run: 0, igt: 5);
             Call("OnIgtStarted");
 
+            Assert.IsTrue((bool)appType.GetField("running", Hidden).GetValue(app));
             Assert.IsTrue(IgtDriven);
-        }
-
-        [Test]
-        public void IGT_Joins_When_The_Reader_Sees_The_Start_Late()
-        {
-            Call("OnStartIconAppeared");
-            Clocks(run: 60, igt: 61);
-            Call("OnIgtStarted");
-
-            Assert.IsTrue(IgtDriven);
-        }
-
-        [Test]
-        public void IGT_Does_Not_Join_On_A_Later_Day()
-        {
-            Call("OnStartIconAppeared");
-            Clocks(run: 900, igt: 0.52);
-            Call("OnIgtStarted");
-
-            Assert.IsFalse(IgtDriven);
-        }
-
-        [Test]
-        public void IGT_Does_Not_Join_On_A_Later_Day_Seen_Again()
-        {
-            Call("OnStartIconAppeared");
-            Clocks(run: 900, igt: 0.52);
-            Call("OnIgtStarted");
-            Clocks(run: 0, igt: 0);
-            Call("OnIgtStarted");
-
-            Assert.IsFalse(IgtDriven);
+            Assert.AreEqual(5f, Progress.elapsed);
+            Assert.AreEqual(5.0, Progress.rta);
         }
 
         [Test]
@@ -95,21 +65,25 @@ namespace BPChecklist.Tests
         }
 
         [Test]
-        public void A_Late_Watcher_Sighting_Does_Not_Let_IGT_Join_A_Run_Started_By_Hand()
+        public void IGT_Leaves_A_Run_With_Time_On_The_Clock_Alone()
         {
-            Call("OnStartPauseClicked");
-            Call("OnStartIconAppeared");
+            Progress.elapsed = 900f;   // paused, or resumed after a relaunch
+            Clocks(run: 900, igt: 0.52);
             Call("OnIgtStarted");
 
+            Assert.IsFalse((bool)appType.GetField("running", Hidden).GetValue(app));
             Assert.IsFalse(IgtDriven);
+            Assert.AreEqual(900f, Progress.elapsed);
         }
 
         bool IgtDriven { get { return (bool)appType.GetField("igtDriven", Hidden).GetValue(app); } }
 
+        ProgressData Progress { get { return (ProgressData)appType.GetField("progress", Hidden).GetValue(app); } }
+
         // seconds on the run clock and on the game's timer, as OnIgtStarted will read them
         void Clocks(double run, double igt)
         {
-            ((ProgressData)appType.GetField("progress", Hidden).GetValue(app)).rta = run;
+            Progress.rta = run;
             object reader = appType.GetField("igt", Hidden).GetValue(app);
             reader.GetType().GetField("current", Hidden).SetValue(reader, igt);
         }

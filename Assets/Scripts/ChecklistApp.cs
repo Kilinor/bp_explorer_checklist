@@ -125,12 +125,9 @@ namespace BPChecklist
         System.DateTime ignoreSavesBeforeUtc = System.DateTime.MinValue;
 
         // timer start/stop
-        RegionWatcher startWatcher;   // steps icon appears (Day 1)  -> start
         RegionWatcher stopWatcher;    // Explorer's Trophy title card settles -> stop, back-dated to the trophy vanishing
         IgtReader igt;                // the game's own timer, read from its memory
-        bool igtDriven;               // IGT started or joined this run, so progress.elapsed follows the game's timer
-        bool awaitingIgt;             // the step-counter watcher started this run; IGT has yet to see the same start
-        const float SameStartSeconds = 10f; // IGT and the run clock this close are counting from the same start
+        bool igtDriven;               // IGT started this run, so progress.elapsed follows the game's timer
 
         // ------------------------------------------------------------------ lifecycle
 
@@ -151,19 +148,7 @@ namespace BPChecklist
             monitor = gameObject.AddComponent<BPSaveMonitor>();
             monitor.SnapshotUpdated += OnSnapshot;
 
-            // Timing starts when the step counter appears on Day 1 (screen watcher, calibrated in Settings) ...
-            startWatcher = gameObject.AddComponent<RegionWatcher>();
-            startWatcher.Initialize("start", WatchMode.Appear, 16, 16, 220, 110, false, 0.1f, 3);
-            startWatcher.Triggered += OnStartIconAppeared;
-            if (!PlayerPrefs.HasKey("bp_start_watch_on"))
-            {
-                // an earlier version shipped with this watcher switched off; turn it on once
-                startWatcher.SetEnabled(true);
-                PlayerPrefs.SetInt("bp_start_watch_on", 1);
-            }
-            if (progress.elapsed > 0.01f) startWatcher.Disarm(); // resuming a run that already has time on the clock
-
-            // ... and stops the frame the Explorer's Trophy disappears from the table after being clicked. That moment
+            // Timing stops the frame the Explorer's Trophy disappears from the table after being clicked. That moment
             // can't be watched (the trophy sits in whichever room was drafted last), so the watcher waits for the award
             // title card, which always comes up the same way, and the stop is back-dated by the fixed gap between them:
             // trophy gone -> "THE EXPLORER'S TROPHY" title settled, measured frame by frame on three run videos (30 fps):
@@ -383,12 +368,10 @@ namespace BPChecklist
             progress.rta = progress.elapsed;          // real time since the game's timer started = the detection lag
             rtaClock = System.Diagnostics.Stopwatch.StartNew();
             running = true;
-            awaitingIgt = false;
             RunStop.NewRun(progress);
             nextSave = Time.unscaledTime + 10f;
             elapsedHistory.Clear();
 
-            startWatcher.Disarm();
             stopWatcher.Arm();
             CollapseStartSections();
 
@@ -443,27 +426,13 @@ namespace BPChecklist
             Save();
         }
 
-        void OnStartIconAppeared()
-        {
-            if (running || progress.elapsed > 0.01f) return;
-            StartRun(startWatcher.LeadSeconds);
-            awaitingIgt = true;
-        }
-
         void OnIgtStarted()
         {
-            if (running && awaitingIgt)
-            {
-                // The same Day 1 start, seen second: join. A reader that missed Day 1 fires on a later day instead,
-                // with a timer that lacks the earlier days, so it joins only if the two clocks agree.
-                awaitingIgt = false;
-                igtDriven = Mathf.Abs(igt.TotalSeconds - RunTime) < SameStartSeconds;
-                return;
-            }
             if (running || progress.elapsed > 0.01f) return; // only a fresh run can start
             igtDriven = true;
             StartRun(igt.TotalSeconds);
         }
+
         void OnTrophyTitleShown() { StopRun(stopWatcher.LeadSeconds + stopWatcher.BackdateSeconds); }
 
         void OnStartPauseClicked()
@@ -495,10 +464,8 @@ namespace BPChecklist
             SetResetArmed(false);
             ignoreSavesBeforeUtc = System.DateTime.UtcNow; // don't re-apply the previous run's save
             autoSuppressed.Clear();
-            startWatcher.Arm();                             // wait for the next steps-icon appearance
             stopWatcher.Disarm();
             igtDriven = false;
-            awaitingIgt = false;
             igt.ResetRun();                                 // forget the accumulated days; wait for the next IGT start
             running = false;
             progress.elapsed = 0f;

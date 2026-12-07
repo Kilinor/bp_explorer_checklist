@@ -80,6 +80,40 @@ namespace BPChecklist.Tests
             Assert.IsFalse(StartPending);
         }
 
+        [Test]
+        public void A_Fresh_Timer_Counting_Up_Starts_The_Run()
+        {
+            Sample(0.5f, Fresh);
+            Assert.IsFalse(StartPending);   // one sample can't show that it is counting
+            Sample(0.6f, Fresh);
+            Assert.IsTrue(StartPending);
+        }
+
+        [Test]
+        public void A_Timer_Standing_Still_Does_Not_Start()
+        {
+            Sample(0.5f, Fresh);
+            Sample(0.5f, Fresh);
+            Assert.IsFalse(StartPending);
+        }
+
+        [Test]
+        public void A_Timer_Already_Well_Into_A_Day_Never_Starts()
+        {
+            Sample(600f, Fresh);
+            Sample(600.1f, Fresh);
+            Assert.IsFalse(StartPending);
+        }
+
+        [Test]
+        public void A_New_Day_Adds_To_The_Days_Before_It()
+        {
+            StartRunFrom(Abandoned);
+            Sample(600f, Abandoned);
+            Sample(0.5f, Fresh);
+            Assert.AreEqual(600.5f, (float)type.GetProperty("TotalSeconds").GetValue(reader), 0.001f);
+        }
+
         bool StartPending { get { return (bool)type.GetField("startedPending", Hidden).GetValue(reader); } }
 
         // a start seen by the reader; startedPending stays set until Update would deliver it

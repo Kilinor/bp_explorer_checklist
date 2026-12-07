@@ -13,13 +13,13 @@ namespace BPChecklist
 
     /// <summary>
     /// Watches a small region of the game window and fires when a calibrated picture appears or disappears.
-    /// Used twice: the steps icon appearing (start the timer) and the Explorer's Trophy title card appearing (stop it,
-    /// back-dated to the frame the trophy vanished from the table).
+    /// Used to stop the timer: the Explorer's Trophy title card appearing, back-dated to the frame the trophy vanished
+    /// from the table.
     ///
     /// Capture: Windows (GDI) and Linux (X11, including XWayland). Needs the game in windowed/borderless mode;
     /// exclusive fullscreen and native Wayland windows capture as black.
     ///
-    /// Files in Application.persistentDataPath, per watcher name ("start", "stop"):
+    /// Files in Application.persistentDataPath, per watcher name ("stop"):
     ///   watch_NAME.json   settings (region, window title, threshold ...)
     ///   NAME_ref.bin      calibration reference (raw grayscale)
     ///   NAME_ref.png      the calibration capture as a picture
