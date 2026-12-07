@@ -58,7 +58,7 @@ namespace BPChecklist.Tests
             Assert.AreEqual(day, snap.day);
             Assert.AreEqual(589, snap.fields.Count);
             Assert.AreEqual(16, snap.arrays.Count);
-            Assert.AreEqual(111, snap.rooms.Count);
+            Assert.AreEqual(110, snap.rooms.Count);
             Assert.AreEqual(roomsDrafted, snap.rooms.Values.Count(count => count > 0));
             Assert.AreEqual(drafts, snap.rooms.Values.Sum());
             Assert.AreEqual(parlorDrafts, snap.rooms["PARLOR"]);
@@ -107,7 +107,8 @@ namespace BPChecklist.Tests
             "req_perm_grotto req_perm_westgate req_foundation_drafted req_foundation req_bsmt_hammer req_bsmt_pump " +
             "pool_pump pool_locker pool_sauna fp_conservatory fp_planetarium fp_lostfound fp_treasure fp_throne " +
             "fp_mechanarium fp_tunnel fp_exhibit add_dovecote add_kennel add_casino add_clocktower add_classroom " +
-            "add_solarium add_vestibule add_dormitory room46 room8 rooms_outer fin_trophy")]
+            "add_solarium add_vestibule add_dormitory room46 room8 rooms_blue rooms_green rooms_violet rooms_orange " +
+            "rooms_gold rooms_red rooms_outer fin_trophy")]
         [TestCase("BluePrint2",
             "req_flame_orch req_flame_gem req_flame_hovel req_flame_school req_perm_gem req_perm_orchard " +
             "req_perm_westgate req_foundation_drafted req_bsmt_pump pool_pump pool_sauna fp_conservatory " +
@@ -123,6 +124,62 @@ namespace BPChecklist.Tests
             var ticked = DefaultTriggerItems().Where(item => BPTrigger.Evaluate(item.trigger, snap)).Select(item => item.id);
 
             CollectionAssert.AreEquivalent(expectedIds.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries), ticked);
+        }
+
+        // "Slot Zero" is listed in the save's RoomRecords but is not a room: it must not block a total
+        [Test]
+        public void Slot_1_Has_All_110_Rooms_Drafted()
+        {
+            var snap = Slot("BluePrint");
+
+            Assert.AreEqual(110, snap.rooms.Count);
+            Assert.AreEqual(110, snap.rooms.Values.Count(count => count > 0));
+            CollectionAssert.DoesNotContain(snap.rooms.Keys, "Slot Zero");
+        }
+
+        [TestCase("rooms_blue", 56)]
+        [TestCase("rooms_green", 11)]
+        [TestCase("rooms_violet", 10)]
+        [TestCase("rooms_orange", 10)]
+        [TestCase("rooms_gold", 10)]
+        [TestCase("rooms_red", 10)]
+        [TestCase("rooms_outer", 8)]
+        public void A_Colour_Needs_Every_One_Of_Its_Rooms(string id, int roomCount)
+        {
+            string trigger = DefaultTriggerItems().Single(item => item.id == id).trigger;
+            var parts = trigger.Split(new[] { "&&" }, StringSplitOptions.RemoveEmptyEntries);
+            var drafted = new BPSnapshot();
+            foreach (string room in Slot("BluePrint").rooms.Keys) drafted.rooms[room] = 1;
+
+            Assert.AreEqual(roomCount, parts.Length);
+            Assert.IsTrue(BPTrigger.Evaluate(trigger, drafted));
+            foreach (string part in parts)
+            {
+                string room = drafted.rooms.Keys.Single(name => BPTrigger.Evaluate(part, Only(name)));
+                drafted.rooms[room] = 0;
+                Assert.IsFalse(BPTrigger.Evaluate(trigger, drafted), "ticked without " + room);
+                drafted.rooms[room] = 1;
+            }
+        }
+
+        static BPSnapshot Only(string room)
+        {
+            var snap = new BPSnapshot();
+            snap.rooms[room] = 1;
+            return snap;
+        }
+
+        // a room left out of every rule would let its colour tick early
+        [Test]
+        public void Only_Two_Black_Rooms_Are_In_No_Colour_Rule()
+        {
+            var rules = DefaultTriggerItems().Where(item => item.id.StartsWith("rooms_")).Select(item => item.trigger).ToList();
+
+            var uncovered = Slot("BluePrint").rooms.Keys.Where(room => !rules.Any(rule =>
+                rule.Split(new[] { "&&" }, StringSplitOptions.RemoveEmptyEntries)
+                    .Any(part => BPTrigger.Evaluate(part, Only(room)))));
+
+            CollectionAssert.AreEquivalent(new[] { "THRONE ROOM", "TREASURE TROVE" }, uncovered);
         }
 
         [Test]

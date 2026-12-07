@@ -41,6 +41,30 @@ namespace BPChecklist
                 if (sec != null && sec.items != null && sec.items.Count > 0) return true;
             return false;
         }
+
+        /// <summary>
+        /// Gives the "All drafted" boxes (ids "rooms_...") that have no trigger the built-in one: a checklist.json
+        /// copied by an earlier version has none on the colours. A trigger written in the file is kept.
+        /// </summary>
+        public void FillRoomTriggers(ChecklistDefinition builtIn)
+        {
+            if (sections == null || builtIn == null || builtIn.sections == null) return;
+            var rules = new Dictionary<string, string>();
+            foreach (var sec in builtIn.sections)
+                foreach (var item in sec.items)
+                    if (item.id.StartsWith("rooms_", StringComparison.Ordinal)) rules[item.id] = item.trigger;
+
+            foreach (var sec in sections)
+            {
+                if (sec == null || sec.items == null) continue;
+                foreach (var item in sec.items)
+                {
+                    string rule;
+                    if (item != null && !string.IsNullOrEmpty(item.id) && string.IsNullOrWhiteSpace(item.trigger)
+                        && rules.TryGetValue(item.id, out rule)) item.trigger = rule;
+                }
+            }
+        }
     }
 
     // ---- Run progress (saved to progress.json) ----
