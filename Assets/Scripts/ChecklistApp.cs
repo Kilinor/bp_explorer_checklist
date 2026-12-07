@@ -123,7 +123,6 @@ namespace BPChecklist
         BPSaveMonitor monitor;
         readonly Dictionary<string, string> triggers = new Dictionary<string, string>();
         readonly HashSet<string> autoSuppressed = new HashSet<string>(); // items the user manually unchecked
-        System.DateTime ignoreSavesBeforeUtc = System.DateTime.MinValue;
 
         // timer start/stop
         RegionWatcher stopWatcher;    // Explorer's Trophy title card settles -> stop, back-dated to the trophy vanishing
@@ -463,7 +462,7 @@ namespace BPChecklist
 
             resetArmed = false;
             SetResetArmed(false);
-            ignoreSavesBeforeUtc = System.DateTime.UtcNow; // don't re-apply the previous run's save
+            progress.resetUtcTicks = System.DateTime.UtcNow.Ticks; // don't re-apply the previous run's save
             autoSuppressed.Clear();
             stopWatcher.Disarm();
             igtDriven = false;
@@ -592,7 +591,7 @@ namespace BPChecklist
         // Called on the main thread whenever the save file has been re-read.
         void OnSnapshot(BPSnapshot snap)
         {
-            if (snap.fileWriteUtc <= ignoreSavesBeforeUtc) return; // save is older than the last Reset
+            if (snap.fileWriteUtc.Ticks <= progress.resetUtcTicks) return; // save is older than the last Reset
 
             bool changed = false;
             foreach (var id in order)

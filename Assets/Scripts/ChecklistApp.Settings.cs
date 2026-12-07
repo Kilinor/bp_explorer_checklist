@@ -508,7 +508,10 @@ namespace BPChecklist
             triggers.Clear();
             autoSuppressed.Clear();
 
+            long resetUtcTicks = progress.resetUtcTicks; // the old run's save stays old
             LoadData();
+            progress.resetUtcTicks = resetUtcTicks;
+            Save();
             stopWatcher.Disarm();
             igtDriven = false;
             igt.ResetRun();
