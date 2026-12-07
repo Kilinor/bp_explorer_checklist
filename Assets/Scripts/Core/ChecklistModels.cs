@@ -68,8 +68,8 @@ namespace BPChecklist
 
         /// <summary>
         /// Gives the "All drafted" boxes (ids "rooms_...") that have no trigger the built-in one: a checklist.json
-        /// copied by an earlier version has none on the colours, and no Black box, which goes in after Red. A trigger
-        /// written in the file is kept.
+        /// copied by an earlier version has none on the colours, and no Black box, which goes in after Red. The Vase
+        /// microchip box ("req_chip_vase") gets its built-in trigger the same way. A trigger written in the file is kept.
         /// </summary>
         public void FillRoomTriggers(ChecklistDefinition builtIn)
         {
@@ -79,7 +79,8 @@ namespace BPChecklist
             foreach (var sec in builtIn.sections)
                 foreach (var item in sec.items)
                 {
-                    if (item.id.StartsWith("rooms_", StringComparison.Ordinal)) rules[item.id] = item.trigger;
+                    if (item.id.StartsWith("rooms_", StringComparison.Ordinal) || item.id == "req_chip_vase")
+                        rules[item.id] = item.trigger;
                     if (item.id == "rooms_black") black = item;
                 }
 

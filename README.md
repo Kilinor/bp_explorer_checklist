@@ -80,6 +80,8 @@ Reads the game's save (`MtHollyBlueprint.es3`) and auto-checks items that have a
 
 Each colour under *All drafted* ticks once the save has a draft of every room of that colour, studio additions, found floorplans and outer rooms included. The Aquarium counts for Blue only, Maid's Chamber for Red only and The Armory for Gold. Black is the Treasure Trove and the Throne Room (the Tomb is part of Outer). A `checklist.json` from an earlier version gets these rules, and the Black box after Red, when it is loaded, without being rewritten; a `"trigger"` you wrote on one of these boxes is kept.
 
+The *Vase* box under *Microchips Found* ticks once the save has `Vase2Break` true (Vase 2 holds the microchip). A `checklist.json` from an earlier version gets this rule the same way. The *Bridge* box is ticked by hand.
+
 ## Troubleshooting compile errors
 - **CS0436 / CS1061 about `ItemState`, `ProgressData`, `BPTrigger`**: old copies of scripts that moved into `Assets/Scripts/Core/` are still in `Assets/Scripts/`. Run `sh cleanup_stale_files.sh`.
 - **`Text` / `UnityEngine.UI` not found**: the Unity UI package is missing from the project. Run `python3 tools/unity_doctor.py` (editor closed) for a diagnosis, `--fix` to add the package, or install *Unity UI* in the Package Manager.

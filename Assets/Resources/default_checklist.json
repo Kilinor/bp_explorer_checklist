@@ -122,7 +122,8 @@
         {
           "id": "req_chip_vase",
           "text": "Vase",
-          "group": "Microchips Found"
+          "group": "Microchips Found",
+          "trigger": "field:Vase2Break"
         },
         {
           "id": "pool_pump",

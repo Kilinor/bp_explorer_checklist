@@ -105,18 +105,18 @@ namespace BPChecklist.Tests
         [TestCase("BluePrint",
             "req_flame_orch req_flame_gem req_flame_hovel req_flame_school req_chess_king req_perm_gem req_perm_orchard " +
             "req_perm_grotto req_perm_westgate req_foundation_drafted req_foundation req_bsmt_hammer req_bsmt_pump " +
-            "pool_pump pool_locker pool_sauna fp_conservatory fp_planetarium fp_lostfound fp_treasure fp_throne " +
+            "req_chip_vase pool_pump pool_locker pool_sauna fp_conservatory fp_planetarium fp_lostfound fp_treasure fp_throne " +
             "fp_mechanarium fp_tunnel fp_exhibit add_dovecote add_kennel add_casino add_clocktower add_classroom " +
             "add_solarium add_vestibule add_dormitory room46 room8 rooms_blue rooms_green rooms_violet rooms_orange " +
             "rooms_gold rooms_red rooms_black rooms_outer fin_trophy")]
         [TestCase("BluePrint2",
             "req_flame_orch req_flame_gem req_flame_hovel req_flame_school req_perm_gem req_perm_orchard " +
-            "req_perm_westgate req_foundation_drafted req_bsmt_pump pool_pump pool_sauna fp_conservatory " +
+            "req_perm_westgate req_foundation_drafted req_bsmt_pump req_chip_vase pool_pump pool_sauna fp_conservatory " +
             "fp_planetarium fp_tunnel fp_exhibit")]
         [TestCase("BluePrint3", "")]
         [TestCase("BluePrint4",
             "req_flame_orch req_flame_gem req_flame_hovel req_flame_school req_perm_gem req_perm_westgate " +
-            "req_bsmt_pump pool_pump fp_planetarium")]
+            "req_bsmt_pump req_chip_vase pool_pump fp_planetarium")]
         public void Slot_Ticks_These_Default_Checklist_Items(string slotKey, string expectedIds)
         {
             var snap = Slot(slotKey);
@@ -177,6 +177,17 @@ namespace BPChecklist.Tests
         public void Black_Ticks_Only_Once_Both_Its_Rooms_Are_Drafted(string slotKey, bool ticks)
         {
             string trigger = DefaultTriggerItems().Single(item => item.id == "rooms_black").trigger;
+
+            Assert.AreEqual(ticks, BPTrigger.Evaluate(trigger, Slot(slotKey)));
+        }
+
+        [TestCase("BluePrint", true)]
+        [TestCase("BluePrint2", true)]
+        [TestCase("BluePrint3", false)]
+        [TestCase("BluePrint4", true)]
+        public void The_Vase_Microchip_Ticks_Once_Vase_2_Is_Broken(string slotKey, bool ticks)
+        {
+            string trigger = DefaultTriggerItems().Single(item => item.id == "req_chip_vase").trigger;
 
             Assert.AreEqual(ticks, BPTrigger.Evaluate(trigger, Slot(slotKey)));
         }
