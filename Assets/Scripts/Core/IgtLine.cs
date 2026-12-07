@@ -8,7 +8,7 @@ namespace BPChecklist
     {
         public const string None = "IGT  --";
 
-        /// <summary>`igtDriven`: IGT started or joined this run, so `elapsed` follows the game's timer.</summary>
+        /// <summary>`igtDriven`: IGT started this run, so `elapsed` follows the game's timer.</summary>
         public static string Text(bool igtDriven, string elapsed) { return igtDriven ? "IGT " + elapsed : None; }
     }
 }
