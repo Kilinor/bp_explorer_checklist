@@ -54,6 +54,19 @@ namespace BPChecklist.Tests
         public void TearDown() { UnityEngine.Object.DestroyImmediate(host); }
 
         [Test]
+        public void A_Counter_The_Save_File_Ticks_Reads_As_Full()
+        {
+            ((Dictionary<string, string>)Get("triggers"))["outer"] = "room:Parlor";
+            var save = new BPSnapshot { fileWriteUtc = DateTime.UtcNow };
+            save.rooms["Parlor"] = 1;
+
+            Call("OnSnapshot", save);
+
+            Assert.IsTrue(state.done);
+            StringAssert.Contains("8/8", Cell().GetComponentInChildren<Text>(true).text);
+        }
+
+        [Test]
         public void Right_Click_Lowers_A_Partly_Filled_Counter()
         {
             Click(PointerEventData.InputButton.Left);

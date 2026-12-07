@@ -643,7 +643,9 @@ namespace BPChecklist
                 // stream view: hide finished rows, but keep the most recent one so it can still be unchecked
                 if (!rv.grouped) rv.rect.gameObject.SetActive(!compact || !st.done || id == lastDone);
 
-                string label = rv.counterMax > 0 ? rv.baseText + "  " + st.count + "/" + rv.counterMax : rv.baseText;
+                // a counter the save file ticked has no clicks counted, but is full
+                int count = st.done ? rv.counterMax : st.count;
+                string label = rv.counterMax > 0 ? rv.baseText + "  " + count + "/" + rv.counterMax : rv.baseText;
                 if (rv.grouped && st.done && st.time > 0f)
                     label += " <size=10><color=#8A93A6>" + FormatTime(st.time, false) + "</color></size>";
                 rv.label.text = label;
