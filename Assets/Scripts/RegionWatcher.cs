@@ -167,10 +167,13 @@ namespace BPChecklist
         }
 
         /// <summary>Start waiting for the event (a new run is about to begin / is running).</summary>
-        public void Arm() { armed = true; stage = 0; streak.Break(); }
+        public void Arm() { armed = true; ForgetSightings(); }
 
         /// <summary>Stop waiting for the event.</summary>
-        public void Disarm() { armed = false; stage = 0; streak.Break(); }
+        public void Disarm() { armed = false; ForgetSightings(); }
+
+        // start the watch over, armed or not
+        void ForgetSightings() { stage = 0; streak.Break(); }
 
         public void SetEnabled(bool value)
         {
@@ -262,7 +265,7 @@ namespace BPChecklist
             UsingBuiltInReference = false;
             BuildMask();
             SaveReference();
-            Arm();
+            ForgetSightings();
             message = "calibrated from " + Path.GetFileName(path) + " (" + w + " x " + h + " box of a " + fw + " x " + fh + " screenshot)";
             Status = message;
             return true;
@@ -500,7 +503,7 @@ namespace BPChecklist
             BuildMask();
             UpdatePreview(bgra, w, h);
             SaveReference();
-            Arm();
+            ForgetSightings();
             Status = "calibrated - saved " + WatchName + "_ref.png";
         }
 
