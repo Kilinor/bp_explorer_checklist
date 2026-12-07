@@ -247,6 +247,27 @@ namespace BPChecklist
             cached.pb = 0; cached.pbPlace = 0; cached.pbLink = "";
         }
 
+        /// <summary>The chosen subcategories as one string, as kept in SrcResult.forSubcategories.</summary>
+        public static string SubcategoriesKey(IList<string> subcategories) { return string.Join("|", subcategories); }
+
+        /// <summary>
+        /// A cache saved for another game, category or subcategories (the settings file was edited) holds that board's
+        /// ids and times: forget them, so none is shown or compared against before the new board has been looked up.
+        /// The user id stays. Case doesn't matter in names.
+        /// </summary>
+        public static void DropOtherBoard(SrcResult cached, SrcSettings settings)
+        {
+            if (string.Equals(cached.forGame, settings.game, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(cached.forCategory, settings.category, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(cached.forSubcategories, SubcategoriesKey(settings.subcategories), StringComparison.OrdinalIgnoreCase))
+                return;
+            cached.gameId = null; cached.categoryId = null; cached.categoryName = null;
+            cached.varQuery = ""; cached.subcategoryText = "";
+            cached.wr = 0; cached.wrPlayer = ""; cached.wrLink = "";
+            cached.pb = 0; cached.pbPlace = 0; cached.pbLink = "";
+            cached.fetched = "";
+        }
+
         /// <summary>The user's personal best on one leaderboard: category, full game, and the chosen subcategories.</summary>
         public static bool ParsePersonalBest(string json, string categoryId, Dictionary<string, string> subcategories,
                                              out double seconds, out int place, out string link)

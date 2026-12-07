@@ -223,6 +223,75 @@ namespace BPChecklist.Tests
             Assert.AreEqual("2026-12-07 08:00", r.fetched);
         }
 
+        static SrcResult CachedBoard()
+        {
+            return new SrcResult
+            {
+                forGame = "Blue Prince",
+                forCategory = "Explorer%",
+                forSubcategories = "Version=1.0",
+                forUser = "Me",
+                gameId = "g",
+                categoryId = "c",
+                categoryName = "Explorer%",
+                varQuery = "&var-v=1",
+                subcategoryText = "1.0",
+                userId = "u",
+                wr = 5599,
+                wrPlayer = "A",
+                wrLink = "w",
+                pb = 6000,
+                pbPlace = 4,
+                pbLink = "p",
+                fetched = "2026-12-07 10:00",
+                exactMatch = true
+            };
+        }
+
+        static SrcSettings Board(string game, string category, string subcategory)
+        {
+            var settings = new SrcSettings { user = "Me", game = game, category = category };
+            settings.subcategories.Add(subcategory);
+            return settings;
+        }
+
+        [TestCase("Other Game", "Explorer%", "Version=1.0")]
+        [TestCase("Blue Prince", "Any%", "Version=1.0")]
+        [TestCase("Blue Prince", "Explorer%", "Version=2.0")]
+        public void A_Cache_For_Another_Board_Loses_Its_Ids_And_Times(string game, string category, string subcategory)
+        {
+            var cached = CachedBoard();
+            SpeedrunCom.DropOtherBoard(cached, Board(game, category, subcategory));
+
+            Assert.IsNull(cached.gameId);
+            Assert.IsNull(cached.categoryId);
+            Assert.IsNull(cached.categoryName);
+            Assert.AreEqual("", cached.varQuery);
+            Assert.AreEqual("", cached.subcategoryText);
+            Assert.AreEqual(0.0, cached.wr);
+            Assert.AreEqual("", cached.wrPlayer);
+            Assert.AreEqual("", cached.wrLink);
+            Assert.AreEqual(0.0, cached.pb);
+            Assert.AreEqual(0, cached.pbPlace);
+            Assert.AreEqual("", cached.pbLink);
+            Assert.AreEqual("", cached.fetched);
+            Assert.AreEqual("u", cached.userId);   // the player is the same
+        }
+
+        [TestCase("Blue Prince", "Explorer%", "Version=1.0")]
+        [TestCase("blue prince", "EXPLORER%", "version=1.0")]
+        public void A_Cache_For_The_Same_Board_Is_Kept(string game, string category, string subcategory)
+        {
+            var cached = CachedBoard();
+            SpeedrunCom.DropOtherBoard(cached, Board(game, category, subcategory));
+
+            Assert.AreEqual("g", cached.gameId);
+            Assert.AreEqual("c", cached.categoryId);
+            Assert.AreEqual(5599.0, cached.wr);
+            Assert.AreEqual(6000.0, cached.pb);
+            Assert.AreEqual("2026-12-07 10:00", cached.fetched);
+        }
+
         [Test]
         public void Local_Run_Only_Wins_When_Faster()
         {

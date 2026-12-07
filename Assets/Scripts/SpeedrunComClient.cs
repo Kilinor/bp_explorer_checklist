@@ -42,6 +42,7 @@ namespace BPChecklist
             Result = Load<SrcResult>(CachePath) ?? new SrcResult();
             SpeedrunCom.DropUnverified(Result);
             SpeedrunCom.DropOtherUser(Result, Settings.user);
+            SpeedrunCom.DropOtherBoard(Result, Settings);
             Status = Settings.enabled
                 ? (string.IsNullOrEmpty(Result.fetched) ? "Not looked up yet" : "Cached from " + Result.fetched)
                 : "Off";
@@ -95,7 +96,7 @@ namespace BPChecklist
             Status = "Looking up...";
 
             var r = Result;
-            string subsKey = string.Join("|", Settings.subcategories.ToArray());
+            string subsKey = SpeedrunCom.SubcategoriesKey(Settings.subcategories);
             bool sameBoard = !string.IsNullOrEmpty(r.gameId) && !string.IsNullOrEmpty(r.categoryId)
                              && r.forGame == Settings.game && r.forCategory == Settings.category && r.forSubcategories == subsKey;
             Dictionary<string, string> subs = null;

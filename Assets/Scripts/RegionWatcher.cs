@@ -133,6 +133,7 @@ namespace BPChecklist
         public float LeadSeconds { get; private set; }
 
         Settings settings;
+        GuardedFile<Settings> settingsFile;
         string dataDir;
         float[] refGray;
         int refW, refH;
@@ -203,6 +204,8 @@ namespace BPChecklist
             settings.relX = relX; settings.relY = relY; settings.relW = relW; settings.relH = relH;
             settings.threshold = threshold;
             settings.maskBright = maskBright;
+            // the calibration belongs to the box in the file that did not load, not to the pixel defaults standing in
+            if (SettingsFileBad) { BuildMask(); return; }
             SaveSettings();
 
             // an old whole-box reference doesn't fit the new box
@@ -224,7 +227,7 @@ namespace BPChecklist
             settings.confirmSamples = confirmSamples;
             settings.minContrast = minContrast;
             settings.backdateSeconds = backdateSeconds;
-            SaveSettings();
+            if (!SettingsFileBad) SaveSettings();
         }
 
         /// <summary>Until the user calibrates, compare against a reference picture shipped in Resources (PNG bytes as a TextAsset).</summary>
@@ -576,25 +579,22 @@ namespace BPChecklist
 
         Settings LoadSettings(Settings defaults)
         {
-            string path = Path.Combine(dataDir, "watch_" + WatchName + ".json");
-            try
-            {
-                if (File.Exists(path))
-                {
-                    var loaded = JsonUtility.FromJson<Settings>(File.ReadAllText(path));
-                    if (loaded != null) return loaded;
-                }
-                else File.WriteAllText(path, JsonUtility.ToJson(defaults, true));
-            }
-            catch (Exception e) { Debug.LogWarning("[BPChecklist] watch_" + WatchName + ".json: " + e.Message); }
+            string name = "watch_" + WatchName + ".json";
+            string path = Path.Combine(dataDir, name);
+            settingsFile = new GuardedFile<Settings>(path, JsonUtility.FromJson<Settings>,
+                s => JsonUtility.ToJson(s, true), m => Debug.LogWarning("[BPChecklist] " + name + ": " + m));
+            // the backup stands in for a file that does not load, not for one deleted to get the built-in settings back
+            if (File.Exists(path)) settingsFile.Load();
+            if (settingsFile.Value != null) return settingsFile.Value;
+            if (!SettingsFileBad) settingsFile.Write(defaults);
             return defaults;
         }
 
-        void SaveSettings()
-        {
-            try { File.WriteAllText(Path.Combine(dataDir, "watch_" + WatchName + ".json"), JsonUtility.ToJson(settings, true)); }
-            catch (Exception e) { Debug.LogWarning("[BPChecklist] Could not save watch settings: " + e.Message); }
-        }
+        // A file that did not load (a typo made by hand, say) is the user's to repair: only a change they make in the
+        // app writes over it, and a copy is kept then (see GuardedFile)
+        bool SettingsFileBad { get { return settingsFile.State != FileState.Ok || settingsFile.Lost; } }
+
+        void SaveSettings() { settingsFile.Write(settings); }
 
         void SaveReference()
         {
@@ -804,7 +804,16 @@ namespace BPChecklist
             if (dpy != IntPtr.Zero) { XCloseDisplay(dpy); dpy = IntPtr.Zero; }
         }
 
-        static IntPtr FindWindowByName(IntPtr display, IntPtr parent, string title, int depth)
+        // The whole title must match: a browser or editor on a Blue Prince page is not the game. One written in the same
+        // case wins, so that a file manager on the "Blue Prince" folder doesn't pass for "BLUE PRINCE".
+        static IntPtr FindWindowByName(IntPtr display, IntPtr parent, string title)
+        {
+            IntPtr otherCase = IntPtr.Zero;
+            IntPtr exact = SearchWindows(display, parent, title, 0, ref otherCase);
+            return exact != IntPtr.Zero ? exact : otherCase;
+        }
+
+        static IntPtr SearchWindows(IntPtr display, IntPtr parent, string title, int depth, ref IntPtr otherCase)
         {
             IntPtr root, par, children;
             uint n;
@@ -821,9 +830,10 @@ namespace BPChecklist
                     {
                         string name = Marshal.PtrToStringAnsi(namePtr);
                         XFree(namePtr);
-                        if (name != null && name.IndexOf(title, StringComparison.OrdinalIgnoreCase) >= 0) { found = child; continue; }
+                        if (string.Equals(name, title, StringComparison.Ordinal)) { found = child; continue; }
+                        if (otherCase == IntPtr.Zero && string.Equals(name, title, StringComparison.OrdinalIgnoreCase)) otherCase = child;
                     }
-                    if (depth < 3) found = FindWindowByName(display, child, title, depth + 1);
+                    if (depth < 3) found = SearchWindows(display, child, title, depth + 1, ref otherCase);
                 }
             }
             finally
@@ -853,7 +863,7 @@ namespace BPChecklist
 
                 if (Time.unscaledTime >= nextWinLookup)
                 {
-                    cachedWin = FindWindowByName(dpy, root, settings.windowTitle, 0);
+                    cachedWin = FindWindowByName(dpy, root, settings.windowTitle);
                     nextWinLookup = Time.unscaledTime + 2f;
                 }
 
