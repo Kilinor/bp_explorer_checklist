@@ -109,6 +109,7 @@ namespace BPChecklist
         PbFile pbFile;             // pb.json
         PersonalBest pb { get { return pbFile.Best; } }   // best finished run (null = none yet, or unknown)
         Text pbText, wrText;
+        long pbTextSecond;         // SecondsPast the PB when the PB and WR lines were last written
         SpeedrunComClient src;     // world record and your PB from speedrun.com
 
         // run state
@@ -197,7 +198,7 @@ namespace BPChecklist
                 }
                 else progress.elapsed += Time.unscaledDeltaTime;
                 RememberElapsed();
-                UpdateTimerText();
+                TickTimerText();
                 UpdateLiveSegment();
                 if (Time.unscaledTime > nextSave)
                 {
@@ -744,9 +745,25 @@ namespace BPChecklist
         // The in-game time (IGT) is shown underneath for reference.
         void UpdateTimerText()
         {
+            UpdateClockText();
+            UpdatePbText();
+        }
+
+        /// <summary>Every frame of a run: the clocks always, the PB and WR lines only once a second.</summary>
+        void TickTimerText()
+        {
+            UpdateClockText();
+            bool unused;
+            if (SecondsPast(CurrentPb(out unused)) != pbTextSecond) UpdatePbText();
+        }
+
+        // counted from the PB, not from the start, so "PB +0:12" changes on time
+        long SecondsPast(double best) { return (long)System.Math.Floor(RtaSeconds - best); }
+
+        void UpdateClockText()
+        {
             timerText.text = FormatTime(RunTime, true);
             timerText.color = running ? TextColor : MutedColor;
-            UpdatePbText();
 
             if (igtText != null)
             {
@@ -813,6 +830,7 @@ namespace BPChecklist
             double now = RtaSeconds;
             bool isLocal;
             double best = CurrentPb(out isLocal);
+            pbTextSecond = SecondsPast(best);
 
             if (progress.finished)
             {
