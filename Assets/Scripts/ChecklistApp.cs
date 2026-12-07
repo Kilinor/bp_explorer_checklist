@@ -311,6 +311,8 @@ namespace BPChecklist
             {
                 def = new ChecklistDefinition { title = "Checklist not found / invalid JSON" };
             }
+            def.MakeIdsUnique();
+            FillRoomTriggers();
 
             // load saved progress (a damaged file falls back to progress.json.bak)
             progressFile = new GuardedFile<ProgressData>(progressPath,
@@ -329,8 +331,7 @@ namespace BPChecklist
                 foreach (var s in progress.items)
                     if (s != null && !string.IsNullOrEmpty(s.id)) saved[s.id] = s;
 
-            // make ids unique + build state table in checklist order
-            var seen = new HashSet<string>();
+            // build state table in checklist order
             for (int si = 0; si < def.sections.Count; si++)
             {
                 var sec = def.sections[si];
@@ -339,11 +340,6 @@ namespace BPChecklist
                 {
                     var item = sec.items[ii];
                     if (item == null) continue;
-                    if (string.IsNullOrEmpty(item.id) || !seen.Add(item.id))
-                    {
-                        item.id = "s" + si + "_i" + ii;
-                        seen.Add(item.id);
-                    }
                     ItemState st;
                     if (!saved.TryGetValue(item.id, out st)) st = new ItemState { id = item.id };
                     states[item.id] = st;
@@ -353,6 +349,13 @@ namespace BPChecklist
             }
 
             progress.ListItems(order, states);
+        }
+
+        // in memory only: the player's checklist.json is not rewritten
+        void FillRoomTriggers()
+        {
+            var asset = Resources.Load<TextAsset>("default_checklist");
+            if (asset != null) def.FillRoomTriggers(JsonUtility.FromJson<ChecklistDefinition>(asset.text));
         }
 
         void Save()

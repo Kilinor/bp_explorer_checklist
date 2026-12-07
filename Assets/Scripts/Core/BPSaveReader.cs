@@ -36,6 +36,9 @@ namespace BPChecklist
     {
         public const string DefaultFileName = "MtHollyBlueprint.es3";
 
+        // listed in RoomRecords next to the rooms, but it is not a room and can't be drafted
+        const string PlaceholderRoom = "Slot Zero";
+
         // Steam release save password. Publicly documented and used by other community tools.
         // Override it in autotrack.json ("password") if the game ever changes it.
         public const string DefaultPassword =
@@ -211,6 +214,7 @@ namespace BPChecklist
                 int n = Math.Min(keys.Count, values.Count);
                 for (int i = 0; i < n; i++)
                 {
+                    if (string.Equals(keys[i], PlaceholderRoom, StringComparison.OrdinalIgnoreCase)) continue;
                     int count;
                     snap.rooms[keys[i]] = TryInt(values[i], out count) ? count : 0;
                 }

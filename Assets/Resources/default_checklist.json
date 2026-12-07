@@ -261,32 +261,44 @@
         {
           "id": "rooms_blue",
           "text": "Blue",
-          "group": "All drafted"
+          "group": "All drafted",
+          "trigger": "room:The Foundation && room:Entrance Hall && room:Spare Room && room:Rotunda && room:Parlor && room:Billiard Room && room:Gallery && room:Room 8 && room:Closet && room:Walk-in Closet && room:Attic && room:Storeroom && room:Nook && room:Garage && room:Music Room && room:Locker Room && room:Den && room:Wine Cellar && room:Trophy Room && room:Ballroom && room:Pantry && room:Rumpus Room && room:Vault && room:Office && room:Drawing Room && room:Study && room:Library && room:Chamber of Mirrors && room:The Pool && room:Drafting Studio && room:Utility Closet && room:Boiler Room && room:Pump Room && room:Security && room:Workshop && room:Laboratory && room:Sauna && room:Coat Check && room:Mail Room && room:Freezer && room:Dining Room && room:Observatory && room:Conference Room && room:Aquarium && room:Antechamber && room:Room 46 && room:Dovecote && room:The Kennel && room:Clock Tower && room:Classroom && room:Planetarium && room:Mechanarium && room:Toolshed && room:Bomb Shelter && room:Schoolhouse && room:Shrine"
         },
         {
           "id": "rooms_green",
           "text": "Green",
-          "group": "All drafted"
+          "group": "All drafted",
+          "trigger": "room:Terrace && room:Patio && room:Courtyard && room:Cloister && room:Veranda && room:Greenhouse && room:Morning Room && room:Secret Garden && room:Solarium && room:Conservatory && room:Root Cellar"
         },
         {
           "id": "rooms_violet",
           "text": "Violet",
-          "group": "All drafted"
+          "group": "All drafted",
+          "trigger": "room:Bedroom && room:Boudoir && room:Guest Bedroom && room:Nursery && room:Servant's Quarters && room:Bunk Room && room:Her Ladyship's Chamber && room:Master Bedroom && room:Dormitory && room:Hovel"
         },
         {
           "id": "rooms_orange",
           "text": "Orange",
-          "group": "All drafted"
+          "group": "All drafted",
+          "trigger": "room:Hallway && room:West Wing Hall && room:East Wing Hall && room:Corridor && room:Passageway && room:Secret Passage && room:Foyer && room:Great Hall && room:Vestibule && room:Tunnel"
         },
         {
           "id": "rooms_gold",
           "text": "Gold",
-          "group": "All drafted"
+          "group": "All drafted",
+          "trigger": "room:Commissary && room:Kitchen && room:Locksmith && room:Showroom && room:Laundry Room && room:Bookshop && room:The Armory && room:Gift Shop && room:Casino && room:Trading Post"
         },
         {
           "id": "rooms_red",
           "text": "Red",
-          "group": "All drafted"
+          "group": "All drafted",
+          "trigger": "room:Lavatory && room:Chapel && room:Maid's Chamber && room:Archives && room:Gymnasium && room:Darkroom && room:Weight Room && room:Furnace && room:Lost & Found && room:Closed Exhibit"
+        },
+        {
+          "id": "rooms_black",
+          "text": "Black",
+          "group": "All drafted",
+          "trigger": "room:Treasure Trove && room:Throne Room"
         },
         {
           "id": "rooms_outer",
