@@ -453,11 +453,6 @@ namespace BPChecklist
             Log(what);
         }
 
-        static long ReadLong(IProcessMemory mem, long addr, byte[] b8)
-        {
-            return mem.Read(addr, b8, 8) < 8 ? 0 : BitConverter.ToInt64(b8, 0);
-        }
-
         // ------------------------------------------------------------------ helpers
 
         void SetStatus(IgtState newState, string text) { lock (gate) { state = newState; status = text; } }
