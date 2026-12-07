@@ -891,6 +891,7 @@ namespace BPChecklist
             if (resetArmed) { label = "Confirm reset"; color = WarnColor; }
             else if (saveLocked) { label = "Not saving!"; color = BadColor; }
             else if (saveLost && !running && progress.elapsed <= 0.01f) { label = "Save damaged"; color = BadColor; }
+            else if (!running && progress.finished) { label = "Finished"; }
             else if (!running && progress.elapsed > 0.01f) { label = "Paused"; color = WarnColor; }
             else if (igt != null && igt.Enabled)
             {
