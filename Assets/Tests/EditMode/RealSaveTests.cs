@@ -9,7 +9,8 @@ using UnityEngine;
 namespace BPChecklist.Tests
 {
     /// <summary>
-    /// A real save from the Steam game (version 1.1.10.29, last written 2026-12-06), read the way the app reads it.
+    /// A real save from the Steam game (version 1.1.10.29, copied 2026-12-08), read the way the app reads it.
+    /// Slot 3 ("BluePrint3") is a new game started as an early-game reference; the other slots are long-running ones.
     /// The expected values were cross-checked against a separate parse of the decrypted file.
     /// It lives under Assets/Tests, outside Resources and StreamingAssets, so no build includes it.
     /// </summary>
@@ -46,13 +47,14 @@ namespace BPChecklist.Tests
 
         [TestCase("BluePrint", 187, 110, 4595, 134)]
         [TestCase("BluePrint2", 14, 69, 280, 10)]
+        [TestCase("BluePrint3", 1, 3, 3, 0)]
         [TestCase("BluePrint4", 10, 44, 128, 7)]
         public void Slot_Has_Its_Day_And_Room_Records(string slotKey, int day, int roomsDrafted, int drafts, int parlorDrafts)
         {
             var snap = Slot(slotKey);
 
             Assert.IsTrue(snap.slotFound);
-            CollectionAssert.AreEquivalent(new[] { "BluePrint", "BluePrint2", "BluePrint4" }, snap.slotsInFile);
+            CollectionAssert.AreEquivalent(new[] { "BluePrint", "BluePrint2", "BluePrint3", "BluePrint4" }, snap.slotsInFile);
             Assert.AreEqual(day, snap.day);
             Assert.AreEqual(589, snap.fields.Count);
             Assert.AreEqual(16, snap.arrays.Count);
@@ -63,9 +65,9 @@ namespace BPChecklist.Tests
         }
 
         [Test]
-        public void Slot_3_Is_Empty()
+        public void A_Slot_Not_In_The_File_Is_Empty()
         {
-            var snap = Slot("BluePrint3");
+            var snap = Slot("BluePrint5");
 
             Assert.IsFalse(snap.slotFound);
             Assert.AreEqual(0, snap.day);
@@ -73,8 +75,20 @@ namespace BPChecklist.Tests
             Assert.AreEqual(0, snap.rooms.Count);
         }
 
+        // a new game has no room drafted by the player: only the three fixed rooms are on record
+        [Test]
+        public void Slot_3_Records_Only_The_Fixed_Rooms()
+        {
+            var snap = Slot("BluePrint3");
+
+            var recorded = snap.rooms.Where(room => room.Value > 0).Select(room => room.Key);
+
+            CollectionAssert.AreEquivalent(new[] { "ENTRANCE HALL", "ANTECHAMBER", "ROOM 46" }, recorded);
+        }
+
         [TestCase("BluePrint", "true", "6", "6", 5)]
         [TestCase("BluePrint2", "false", "13", "0", 0)]
+        [TestCase("BluePrint3", "false", "14", "0", 0)]
         [TestCase("BluePrint4", "false", "13", "0", 0)]
         public void Slot_Has_Its_Milestones(string slotKey, string reached, string reservoir, string chess, int room8Drafts)
         {
@@ -98,6 +112,7 @@ namespace BPChecklist.Tests
             "req_flame_orch req_flame_gem req_flame_hovel req_flame_school req_perm_gem req_perm_orchard " +
             "req_perm_westgate req_foundation_drafted req_bsmt_pump pool_pump pool_sauna fp_conservatory " +
             "fp_planetarium fp_tunnel fp_exhibit")]
+        [TestCase("BluePrint3", "")]
         [TestCase("BluePrint4",
             "req_flame_orch req_flame_gem req_flame_hovel req_flame_school req_perm_gem req_perm_westgate " +
             "req_bsmt_pump pool_pump fp_planetarium")]
@@ -107,7 +122,7 @@ namespace BPChecklist.Tests
 
             var ticked = DefaultTriggerItems().Where(item => BPTrigger.Evaluate(item.trigger, snap)).Select(item => item.id);
 
-            CollectionAssert.AreEquivalent(expectedIds.Split(' '), ticked);
+            CollectionAssert.AreEquivalent(expectedIds.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries), ticked);
         }
 
         [Test]
