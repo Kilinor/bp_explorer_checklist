@@ -806,8 +806,7 @@ namespace BPChecklist
 
         void ClearPb()
         {
-            pbFile.Clear();
-            progress.pbBefore = 0;
+            pbFile.Clear(); // a finished run keeps its result: pbBefore = 0 would call it a NEW PB
             UpdateTimerText();
         }
 
