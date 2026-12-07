@@ -227,10 +227,24 @@ namespace BPChecklist.Tests
         {
             return new SrcResult
             {
-                forGame = "Blue Prince", forCategory = "Explorer%", forSubcategories = "Version=1.0", forUser = "Me",
-                gameId = "g", categoryId = "c", categoryName = "Explorer%", varQuery = "&var-v=1", subcategoryText = "1.0",
-                userId = "u", wr = 5599, wrPlayer = "A", wrLink = "w", pb = 6000, pbPlace = 4, pbLink = "p",
-                fetched = "2026-12-07 10:00", exactMatch = true
+                forGame = "Blue Prince",
+                forCategory = "Explorer%",
+                forSubcategories = "Version=1.0",
+                forUser = "Me",
+                gameId = "g",
+                categoryId = "c",
+                categoryName = "Explorer%",
+                varQuery = "&var-v=1",
+                subcategoryText = "1.0",
+                userId = "u",
+                wr = 5599,
+                wrPlayer = "A",
+                wrLink = "w",
+                pb = 6000,
+                pbPlace = 4,
+                pbLink = "p",
+                fetched = "2026-12-07 10:00",
+                exactMatch = true
             };
         }
 
