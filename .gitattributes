@@ -169,3 +169,6 @@ Packages/packages-lock.json linguist-generated
 
 # Exceptions for .asset files such as lightning pre-baking
 LightingData.asset     binary
+
+# Blue Prince save fixtures are encrypted: never convert line endings or diff them
+*.es3                   binary
