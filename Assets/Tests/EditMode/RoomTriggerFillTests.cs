@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace BPChecklist.Tests
 {
-    /// <summary>A checklist.json copied by an earlier version still gets the "All drafted" rules.</summary>
+    /// <summary>A checklist.json copied by an earlier version still gets the "All drafted" and Vase microchip rules.</summary>
     public class RoomTriggerFillTests
     {
         static ChecklistDefinition BuiltIn()
@@ -29,22 +29,28 @@ namespace BPChecklist.Tests
         }
 
         // ChecklistApp is in Assembly-CSharp, which this assembly can't reference, so it is driven by reflection
+        static void FillOnLoad(ChecklistDefinition definition)
+        {
+            var appType = Type.GetType("BPChecklist.ChecklistApp, Assembly-CSharp", true);
+            var host = new GameObject("RoomTriggerFillTests");
+            try
+            {
+                var app = host.AddComponent(appType);
+                appType.GetField("def", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(app, definition);
+
+                appType.GetMethod("FillRoomTriggers", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(app, null);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(host); }
+        }
+
         [Test]
         public void An_Older_Checklist_Gets_Every_Colour_Rule_When_Loaded()
         {
             var old = BuiltIn();
             foreach (var section in old.sections) section.items.RemoveAll(item => item.id == "rooms_black");
             foreach (var item in Colours(old)) item.trigger = "";
-            var appType = Type.GetType("BPChecklist.ChecklistApp, Assembly-CSharp", true);
-            var host = new GameObject("RoomTriggerFillTests");
-            try
-            {
-                var app = host.AddComponent(appType);
-                appType.GetField("def", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(app, old);
 
-                appType.GetMethod("FillRoomTriggers", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(app, null);
-            }
-            finally { UnityEngine.Object.DestroyImmediate(host); }
+            FillOnLoad(old);
 
             var builtIn = BuiltIn();
             CollectionAssert.AreEqual(Colours(builtIn).Select(item => item.id), Colours(old).Select(item => item.id));
@@ -92,6 +98,28 @@ namespace BPChecklist.Tests
             definition.FillRoomTriggers(BuiltIn());
 
             Assert.AreEqual("room:Den", definition.sections[0].items[0].trigger);
+        }
+
+        [Test]
+        public void An_Older_Checklist_Gets_The_Vase_Microchip_Rule_When_Loaded()
+        {
+            var old = BuiltIn();
+            Item(old, "req_chip_vase").trigger = null;
+
+            FillOnLoad(old);
+
+            Assert.AreEqual("field:Vase2Break", Item(old, "req_chip_vase").trigger);
+            Assert.IsTrue(string.IsNullOrEmpty(Item(old, "req_chip_bridge").trigger));
+        }
+
+        [Test]
+        public void A_Vase_Microchip_Trigger_Written_In_The_File_Is_Kept()
+        {
+            var definition = Definition(new ChecklistItem { id = "req_chip_vase", trigger = "field:Vase1Break" });
+
+            definition.FillRoomTriggers(BuiltIn());
+
+            Assert.AreEqual("field:Vase1Break", definition.sections[0].items[0].trigger);
         }
 
         [Test]
