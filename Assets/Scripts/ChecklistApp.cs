@@ -125,6 +125,8 @@ namespace BPChecklist
         List<string> autoSuppressed { get { return progress.unticked; } } // items the user manually unchecked
         System.DateTime ignoreSavesBeforeUtc = System.DateTime.MinValue;
 
+        string lastTicked;   // step ticked last (click, Next or trophy): stream view keeps its row
+
         // timer start/stop
         RegionWatcher stopWatcher;    // Explorer's Trophy title card settles -> stop, back-dated to the trophy vanishing
         IgtReader igt;                // the game's own timer, read from its memory
@@ -514,6 +516,7 @@ namespace BPChecklist
             }
 
             if (value) autoSuppressed.Remove(id); else autoSuppressed.Add(id);
+            if (value) lastTicked = id;
             s.done = value;
             s.time = value ? RunTime : 0f;
             RefreshAll();
@@ -536,6 +539,7 @@ namespace BPChecklist
             bool complete = count >= rv.counterMax;
             // taking one off a full counter is an untick: the save file must not fill it again
             if (complete) autoSuppressed.Remove(id); else if (s.done) autoSuppressed.Add(id);
+            if (complete) lastTicked = id;
             s.done = complete;
             s.time = complete ? RunTime : 0f;
             rv.toggle.SetIsOnWithoutNotify(complete);
@@ -548,6 +552,7 @@ namespace BPChecklist
             ItemState st;
             RowView rv;
             if (!states.TryGetValue(id, out st) || st.done || !rows.TryGetValue(id, out rv)) return;
+            lastTicked = id;
             st.done = true;
             st.time = RunTime;
             rv.toggle.SetIsOnWithoutNotify(true);
@@ -641,6 +646,11 @@ namespace BPChecklist
                 else if (st.time > prevT) prevT = st.time;
             }
             segmentStart = lastT < 0f ? 0f : lastT;
+
+            // stream view keeps the step ticked last; once that is unticked or reset, the last finished one in list order
+            ItemState ticked;
+            if (lastTicked != null && states.TryGetValue(lastTicked, out ticked) && ticked.done) lastDone = lastTicked;
+            else lastTicked = null;
 
             foreach (var id in order)
             {
