@@ -55,6 +55,7 @@ namespace BPChecklist
         float nextPoll;
         bool forceReload;
         readonly ReadRetry retry = new ReadRetry();
+        readonly SaveFolderCache autoFolder = new SaveFolderCache(BPSaveReader.FindSaveDirectory);
 
         readonly object gate = new object();
         volatile bool reading;
@@ -128,6 +129,7 @@ namespace BPChecklist
         public void SetSaveDirectory(string directory)
         {
             directory = (directory ?? "").Trim().Trim('"');
+            autoFolder.Forget();
             if (directory == (settings.saveDirectory ?? "")) { forceReload = true; return; }
             settings.saveDirectory = directory;
             Latest = null;
@@ -143,7 +145,11 @@ namespace BPChecklist
         }
 
         /// <summary>Re-read the save on the next poll even if the file looks unchanged.</summary>
-        public void ForceReload() { forceReload = true; }
+        public void ForceReload()
+        {
+            autoFolder.Forget();
+            forceReload = true;
+        }
 
         // ------------------------------------------------------------------ polling / reading
 
@@ -174,7 +180,7 @@ namespace BPChecklist
         string ResolveSavePath()
         {
             string dir = string.IsNullOrWhiteSpace(settings.saveDirectory)
-                ? BPSaveReader.FindSaveDirectory()
+                ? autoFolder.Get(Time.unscaledTime)
                 : settings.saveDirectory;
             if (dir == null || !Directory.Exists(dir)) return null;
 
