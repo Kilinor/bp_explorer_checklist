@@ -74,6 +74,7 @@ namespace BPChecklist
         public long resetUtcTicks; // last Reset (DateTime.UtcNow.Ticks): a game save written before it is the old run's
         public List<ItemState> items = new List<ItemState>();
         public List<string> collapsed = new List<string>(); // titles of collapsed sections
+        public List<string> unticked = new List<string>();  // ids unticked by hand: the game save must not tick them again
 
         /// <summary>
         /// Sets `items` to the checklist's states in its order, followed by the saved ones it has no id for: a misspelt
