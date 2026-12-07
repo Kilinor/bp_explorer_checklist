@@ -33,8 +33,8 @@ namespace BPChecklist.Tests
         public void An_Older_Checklist_Gets_Every_Colour_Rule_When_Loaded()
         {
             var old = BuiltIn();
-            var colours = old.sections.SelectMany(section => section.items).Where(item => item.id.StartsWith("rooms_")).ToList();
-            foreach (var item in colours) item.trigger = "";
+            foreach (var section in old.sections) section.items.RemoveAll(item => item.id == "rooms_black");
+            foreach (var item in Colours(old)) item.trigger = "";
             var appType = Type.GetType("BPChecklist.ChecklistApp, Assembly-CSharp", true);
             var host = new GameObject("RoomTriggerFillTests");
             try
@@ -47,8 +47,41 @@ namespace BPChecklist.Tests
             finally { UnityEngine.Object.DestroyImmediate(host); }
 
             var builtIn = BuiltIn();
-            Assert.AreEqual(7, colours.Count);
-            foreach (var item in colours) Assert.AreEqual(Item(builtIn, item.id).trigger, item.trigger, item.id);
+            CollectionAssert.AreEqual(Colours(builtIn).Select(item => item.id), Colours(old).Select(item => item.id));
+            Assert.AreEqual(8, Colours(old).Count);
+            foreach (var item in Colours(old)) Assert.AreEqual(Item(builtIn, item.id).trigger, item.trigger, item.id);
+        }
+
+        static System.Collections.Generic.List<ChecklistItem> Colours(ChecklistDefinition definition)
+        {
+            return definition.sections.SelectMany(section => section.items).Where(item => item.id.StartsWith("rooms_")).ToList();
+        }
+
+        [Test]
+        public void The_Black_Box_Joins_The_Line_Of_Red_Only_Once()
+        {
+            var definition = Definition(new ChecklistItem { id = "rooms_red", group = "Done" });
+
+            definition.FillRoomTriggers(BuiltIn());
+            definition.FillRoomTriggers(BuiltIn());
+
+            var items = definition.sections[0].items;
+            CollectionAssert.AreEqual(new[] { "rooms_red", "rooms_black" }, items.Select(item => item.id));
+            Assert.AreEqual("Done", items[1].group);
+        }
+
+        // progress.json knows an item without an id by its position, which the added box must not change
+        [Test]
+        public void Adding_The_Black_Box_Keeps_The_Ids_Made_From_Positions()
+        {
+            var definition = Definition(new ChecklistItem { id = "rooms_red" }, new ChecklistItem(),
+                new ChecklistItem { id = "rooms_red" });
+
+            definition.MakeIdsUnique();
+            definition.FillRoomTriggers(BuiltIn());
+
+            CollectionAssert.AreEqual(new[] { "rooms_red", "rooms_black", "s0_i1", "s0_i2" },
+                definition.sections[0].items.Select(item => item.id));
         }
 
         [Test]

@@ -295,6 +295,12 @@
           "trigger": "room:Lavatory && room:Chapel && room:Maid's Chamber && room:Archives && room:Gymnasium && room:Darkroom && room:Weight Room && room:Furnace && room:Lost & Found && room:Closed Exhibit"
         },
         {
+          "id": "rooms_black",
+          "text": "Black",
+          "group": "All drafted",
+          "trigger": "room:Treasure Trove && room:Throne Room"
+        },
+        {
           "id": "rooms_outer",
           "text": "Outer",
           "group": "All drafted",

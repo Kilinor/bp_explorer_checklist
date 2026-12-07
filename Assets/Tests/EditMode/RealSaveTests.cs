@@ -108,7 +108,7 @@ namespace BPChecklist.Tests
             "pool_pump pool_locker pool_sauna fp_conservatory fp_planetarium fp_lostfound fp_treasure fp_throne " +
             "fp_mechanarium fp_tunnel fp_exhibit add_dovecote add_kennel add_casino add_clocktower add_classroom " +
             "add_solarium add_vestibule add_dormitory room46 room8 rooms_blue rooms_green rooms_violet rooms_orange " +
-            "rooms_gold rooms_red rooms_outer fin_trophy")]
+            "rooms_gold rooms_red rooms_black rooms_outer fin_trophy")]
         [TestCase("BluePrint2",
             "req_flame_orch req_flame_gem req_flame_hovel req_flame_school req_perm_gem req_perm_orchard " +
             "req_perm_westgate req_foundation_drafted req_bsmt_pump pool_pump pool_sauna fp_conservatory " +
@@ -143,6 +143,7 @@ namespace BPChecklist.Tests
         [TestCase("rooms_orange", 10)]
         [TestCase("rooms_gold", 10)]
         [TestCase("rooms_red", 10)]
+        [TestCase("rooms_black", 2)]
         [TestCase("rooms_outer", 8)]
         public void A_Colour_Needs_Every_One_Of_Its_Rooms(string id, int roomCount)
         {
@@ -169,9 +170,20 @@ namespace BPChecklist.Tests
             return snap;
         }
 
+        [TestCase("BluePrint", true)]
+        [TestCase("BluePrint2", false)]
+        [TestCase("BluePrint3", false)]
+        [TestCase("BluePrint4", false)]
+        public void Black_Ticks_Only_Once_Both_Its_Rooms_Are_Drafted(string slotKey, bool ticks)
+        {
+            string trigger = DefaultTriggerItems().Single(item => item.id == "rooms_black").trigger;
+
+            Assert.AreEqual(ticks, BPTrigger.Evaluate(trigger, Slot(slotKey)));
+        }
+
         // a room left out of every rule would let its colour tick early
         [Test]
-        public void Only_Two_Black_Rooms_Are_In_No_Colour_Rule()
+        public void Every_Room_Is_In_A_Colour_Rule()
         {
             var rules = DefaultTriggerItems().Where(item => item.id.StartsWith("rooms_")).Select(item => item.trigger).ToList();
 
@@ -179,7 +191,7 @@ namespace BPChecklist.Tests
                 rule.Split(new[] { "&&" }, StringSplitOptions.RemoveEmptyEntries)
                     .Any(part => BPTrigger.Evaluate(part, Only(room)))));
 
-            CollectionAssert.AreEquivalent(new[] { "THRONE ROOM", "TREASURE TROVE" }, uncovered);
+            CollectionAssert.IsEmpty(uncovered);
         }
 
         [Test]

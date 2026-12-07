@@ -43,16 +43,45 @@ namespace BPChecklist
         }
 
         /// <summary>
+        /// Gives an item with no id, or one already used, an id made from its position in the file: progress.json is
+        /// keyed on it, so this runs before any box is added.
+        /// </summary>
+        public void MakeIdsUnique()
+        {
+            var seen = new HashSet<string>();
+            for (int si = 0; si < sections.Count; si++)
+            {
+                var sec = sections[si];
+                if (sec == null || sec.items == null) continue;
+                for (int ii = 0; ii < sec.items.Count; ii++)
+                {
+                    var item = sec.items[ii];
+                    if (item == null) continue;
+                    if (string.IsNullOrEmpty(item.id) || !seen.Add(item.id))
+                    {
+                        item.id = "s" + si + "_i" + ii;
+                        seen.Add(item.id);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
         /// Gives the "All drafted" boxes (ids "rooms_...") that have no trigger the built-in one: a checklist.json
-        /// copied by an earlier version has none on the colours. A trigger written in the file is kept.
+        /// copied by an earlier version has none on the colours, and no Black box, which goes in after Red. A trigger
+        /// written in the file is kept.
         /// </summary>
         public void FillRoomTriggers(ChecklistDefinition builtIn)
         {
             if (sections == null || builtIn == null || builtIn.sections == null) return;
             var rules = new Dictionary<string, string>();
+            ChecklistItem black = null;
             foreach (var sec in builtIn.sections)
                 foreach (var item in sec.items)
+                {
                     if (item.id.StartsWith("rooms_", StringComparison.Ordinal)) rules[item.id] = item.trigger;
+                    if (item.id == "rooms_black") black = item;
+                }
 
             foreach (var sec in sections)
             {
@@ -64,6 +93,28 @@ namespace BPChecklist
                         && rules.TryGetValue(item.id, out rule)) item.trigger = rule;
                 }
             }
+
+            if (black != null) AddAfter("rooms_red", black);
+        }
+
+        // does nothing if the file already has the box, or has no box to put it after
+        void AddAfter(string id, ChecklistItem box)
+        {
+            ChecklistSection section = null;
+            int index = -1;
+            foreach (var sec in sections)
+            {
+                if (sec == null || sec.items == null) continue;
+                for (int i = 0; i < sec.items.Count; i++)
+                {
+                    if (sec.items[i] == null) continue;
+                    if (sec.items[i].id == box.id) return;
+                    if (sec.items[i].id == id) { section = sec; index = i; }
+                }
+            }
+            if (section == null) return;
+            box.group = section.items[index].group; // same line, also if the player renamed the group
+            section.items.Insert(index + 1, box);
         }
     }
 
