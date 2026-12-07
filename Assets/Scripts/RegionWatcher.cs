@@ -804,7 +804,16 @@ namespace BPChecklist
             if (dpy != IntPtr.Zero) { XCloseDisplay(dpy); dpy = IntPtr.Zero; }
         }
 
-        static IntPtr FindWindowByName(IntPtr display, IntPtr parent, string title, int depth)
+        // The whole title must match: a browser or editor on a Blue Prince page is not the game. One written in the same
+        // case wins, so that a file manager on the "Blue Prince" folder doesn't pass for "BLUE PRINCE".
+        static IntPtr FindWindowByName(IntPtr display, IntPtr parent, string title)
+        {
+            IntPtr otherCase = IntPtr.Zero;
+            IntPtr exact = SearchWindows(display, parent, title, 0, ref otherCase);
+            return exact != IntPtr.Zero ? exact : otherCase;
+        }
+
+        static IntPtr SearchWindows(IntPtr display, IntPtr parent, string title, int depth, ref IntPtr otherCase)
         {
             IntPtr root, par, children;
             uint n;
@@ -821,9 +830,10 @@ namespace BPChecklist
                     {
                         string name = Marshal.PtrToStringAnsi(namePtr);
                         XFree(namePtr);
-                        if (name != null && name.IndexOf(title, StringComparison.OrdinalIgnoreCase) >= 0) { found = child; continue; }
+                        if (string.Equals(name, title, StringComparison.Ordinal)) { found = child; continue; }
+                        if (otherCase == IntPtr.Zero && string.Equals(name, title, StringComparison.OrdinalIgnoreCase)) otherCase = child;
                     }
-                    if (depth < 3) found = FindWindowByName(display, child, title, depth + 1);
+                    if (depth < 3) found = SearchWindows(display, child, title, depth + 1, ref otherCase);
                 }
             }
             finally
@@ -853,7 +863,7 @@ namespace BPChecklist
 
                 if (Time.unscaledTime >= nextWinLookup)
                 {
-                    cachedWin = FindWindowByName(dpy, root, settings.windowTitle, 0);
+                    cachedWin = FindWindowByName(dpy, root, settings.windowTitle);
                     nextWinLookup = Time.unscaledTime + 2f;
                 }
 

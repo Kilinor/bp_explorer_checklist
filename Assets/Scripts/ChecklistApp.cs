@@ -464,7 +464,7 @@ namespace BPChecklist
 
             resetArmed = false;
             SetResetArmed(false);
-            ignoreSavesBeforeUtc = System.DateTime.UtcNow; // don't re-apply the previous run's save
+            progress.resetUtcTicks = System.DateTime.UtcNow.Ticks; // don't re-apply the previous run's save
             autoSuppressed.Clear();
             stopWatcher.Disarm();
             igtDriven = false;
@@ -534,6 +534,8 @@ namespace BPChecklist
             var rv = rows[id];
             s.count = count;
             bool complete = count >= rv.counterMax;
+            // taking one off a full counter is an untick: the save file must not fill it again
+            if (complete) autoSuppressed.Remove(id); else if (s.done) autoSuppressed.Add(id);
             s.done = complete;
             s.time = complete ? RunTime : 0f;
             rv.toggle.SetIsOnWithoutNotify(complete);
@@ -574,9 +576,14 @@ namespace BPChecklist
             if (changed) RefreshAll();
         }
 
+        // the first unfinished step the player can see: a collapsed section is passed over
         string FirstUndone()
         {
-            foreach (var id in order) if (!states[id].done) return id;
+            foreach (var sv in sections)
+            {
+                if (sv.collapsed) continue;
+                foreach (var id in sv.ids) if (!states[id].done) return id;
+            }
             return null;
         }
 
@@ -593,7 +600,7 @@ namespace BPChecklist
         // Called on the main thread whenever the save file has been re-read.
         void OnSnapshot(BPSnapshot snap)
         {
-            if (snap.fileWriteUtc <= ignoreSavesBeforeUtc) return; // save is older than the last Reset
+            if (snap.fileWriteUtc.Ticks <= progress.resetUtcTicks) return; // save is older than the last Reset
 
             bool changed = false;
             foreach (var id in order)
@@ -644,7 +651,9 @@ namespace BPChecklist
                 // stream view: hide finished rows, but keep the most recent one so it can still be unchecked
                 if (!rv.grouped) rv.rect.gameObject.SetActive(!compact || !st.done || id == lastDone);
 
-                string label = rv.counterMax > 0 ? rv.baseText + "  " + st.count + "/" + rv.counterMax : rv.baseText;
+                // a counter the save file ticked has no clicks counted, but is full
+                int count = st.done ? rv.counterMax : st.count;
+                string label = rv.counterMax > 0 ? rv.baseText + "  " + count + "/" + rv.counterMax : rv.baseText;
                 if (rv.grouped && st.done && st.time > 0f)
                     label += " <size=10><color=#8A93A6>" + FormatTime(st.time, false) + "</color></size>";
                 rv.label.text = label;
@@ -892,6 +901,7 @@ namespace BPChecklist
             if (resetArmed) { label = "Confirm reset"; color = WarnColor; }
             else if (saveLocked) { label = "Not saving!"; color = BadColor; }
             else if (saveLost && !running && progress.elapsed <= 0.01f) { label = "Save damaged"; color = BadColor; }
+            else if (!running && progress.finished) { label = "Finished"; }
             else if (!running && progress.elapsed > 0.01f) { label = "Paused"; color = WarnColor; }
             else if (igt != null && igt.Enabled)
             {
