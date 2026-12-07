@@ -1,0 +1,157 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace BPChecklist.Tests
+{
+    /// <summary>
+    /// A real save from the Steam game (version 1.1.10.29, copied 2026-12-08), read the way the app reads it.
+    /// Slot 3 ("BluePrint3") is a new game started as an early-game reference; the other slots are long-running ones.
+    /// The expected values were cross-checked against a separate parse of the decrypted file.
+    /// It lives under Assets/Tests, outside Resources and StreamingAssets, so no build includes it.
+    /// </summary>
+    public class RealSaveTests
+    {
+        const string FixturePath = "Tests/EditMode/Fixtures/MtHollyBlueprint-2026-12-08.es3";
+
+        static string plain;
+        static readonly Dictionary<string, BPSnapshot> snapshots = new Dictionary<string, BPSnapshot>();
+
+        static BPSnapshot Slot(string slotKey)
+        {
+            BPSnapshot snap;
+            if (snapshots.TryGetValue(slotKey, out snap)) return snap;
+
+            if (plain == null)
+            {
+                byte[] raw = BPSaveReader.ReadAllShared(Path.Combine(Application.dataPath, FixturePath));
+                plain = BPSaveReader.Decrypt(raw, BPSaveReader.DefaultPassword);
+            }
+            snap = BPSaveReader.Parse(plain, slotKey, DateTime.UtcNow);
+            snapshots[slotKey] = snap;
+            return snap;
+        }
+
+        static List<ChecklistItem> DefaultTriggerItems()
+        {
+            string json = File.ReadAllText(Path.Combine(Application.dataPath, "Resources/default_checklist.json"));
+            return JsonUtility.FromJson<ChecklistDefinition>(json).sections
+                .SelectMany(section => section.items)
+                .Where(item => !string.IsNullOrEmpty(item.trigger))
+                .ToList();
+        }
+
+        [TestCase("BluePrint", 187, 110, 4595, 134)]
+        [TestCase("BluePrint2", 14, 69, 280, 10)]
+        [TestCase("BluePrint3", 1, 3, 3, 0)]
+        [TestCase("BluePrint4", 10, 44, 128, 7)]
+        public void Slot_Has_Its_Day_And_Room_Records(string slotKey, int day, int roomsDrafted, int drafts, int parlorDrafts)
+        {
+            var snap = Slot(slotKey);
+
+            Assert.IsTrue(snap.slotFound);
+            CollectionAssert.AreEquivalent(new[] { "BluePrint", "BluePrint2", "BluePrint3", "BluePrint4" }, snap.slotsInFile);
+            Assert.AreEqual(day, snap.day);
+            Assert.AreEqual(589, snap.fields.Count);
+            Assert.AreEqual(16, snap.arrays.Count);
+            Assert.AreEqual(111, snap.rooms.Count);
+            Assert.AreEqual(roomsDrafted, snap.rooms.Values.Count(count => count > 0));
+            Assert.AreEqual(drafts, snap.rooms.Values.Sum());
+            Assert.AreEqual(parlorDrafts, snap.rooms["PARLOR"]);
+        }
+
+        [Test]
+        public void A_Slot_Not_In_The_File_Is_Empty()
+        {
+            var snap = Slot("BluePrint5");
+
+            Assert.IsFalse(snap.slotFound);
+            Assert.AreEqual(0, snap.day);
+            Assert.AreEqual(0, snap.fields.Count);
+            Assert.AreEqual(0, snap.rooms.Count);
+        }
+
+        // a new game has no room drafted by the player: only the three fixed rooms are on record
+        [Test]
+        public void Slot_3_Records_Only_The_Fixed_Rooms()
+        {
+            var snap = Slot("BluePrint3");
+
+            var recorded = snap.rooms.Where(room => room.Value > 0).Select(room => room.Key);
+
+            CollectionAssert.AreEquivalent(new[] { "ENTRANCE HALL", "ANTECHAMBER", "ROOM 46" }, recorded);
+        }
+
+        [TestCase("BluePrint", "true", "6", "6", 5)]
+        [TestCase("BluePrint2", "false", "13", "0", 0)]
+        [TestCase("BluePrint3", "false", "14", "0", 0)]
+        [TestCase("BluePrint4", "false", "13", "0", 0)]
+        public void Slot_Has_Its_Milestones(string slotKey, string reached, string reservoir, string chess, int room8Drafts)
+        {
+            var snap = Slot(slotKey);
+
+            Assert.AreEqual(reached, snap.fields["Room 46 Reached"]);
+            Assert.AreEqual(reached, snap.fields["Trophy Explorers"]);
+            Assert.AreEqual(reservoir, snap.fields["Reservoir Level"]);
+            Assert.AreEqual(chess, snap.fields["Chess Power"]);
+            Assert.AreEqual(room8Drafts, snap.rooms["ROOM 8"]);
+        }
+
+        // slot 1 has everything except the Knight selection: "Chess Power" holds only the piece chosen now (the King)
+        [TestCase("BluePrint",
+            "req_flame_orch req_flame_gem req_flame_hovel req_flame_school req_chess_king req_perm_gem req_perm_orchard " +
+            "req_perm_grotto req_perm_westgate req_foundation_drafted req_foundation req_bsmt_hammer req_bsmt_pump " +
+            "pool_pump pool_locker pool_sauna fp_conservatory fp_planetarium fp_lostfound fp_treasure fp_throne " +
+            "fp_mechanarium fp_tunnel fp_exhibit add_dovecote add_kennel add_casino add_clocktower add_classroom " +
+            "add_solarium add_vestibule add_dormitory room46 room8 rooms_outer fin_trophy")]
+        [TestCase("BluePrint2",
+            "req_flame_orch req_flame_gem req_flame_hovel req_flame_school req_perm_gem req_perm_orchard " +
+            "req_perm_westgate req_foundation_drafted req_bsmt_pump pool_pump pool_sauna fp_conservatory " +
+            "fp_planetarium fp_tunnel fp_exhibit")]
+        [TestCase("BluePrint3", "")]
+        [TestCase("BluePrint4",
+            "req_flame_orch req_flame_gem req_flame_hovel req_flame_school req_perm_gem req_perm_westgate " +
+            "req_bsmt_pump pool_pump fp_planetarium")]
+        public void Slot_Ticks_These_Default_Checklist_Items(string slotKey, string expectedIds)
+        {
+            var snap = Slot(slotKey);
+
+            var ticked = DefaultTriggerItems().Where(item => BPTrigger.Evaluate(item.trigger, snap)).Select(item => item.id);
+
+            CollectionAssert.AreEquivalent(expectedIds.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries), ticked);
+        }
+
+        [Test]
+        public void Every_Default_Trigger_And_Built_In_Alias_Names_Something_In_The_Save()
+        {
+            var snap = Slot("BluePrint");
+            var triggers = DefaultTriggerItems().Select(item => item.trigger).Concat(BPTrigger.Aliases.Values).ToList();
+            var unknown = new List<string>();
+
+            foreach (string trigger in triggers) AddUnknownParts(trigger, snap, unknown);
+
+            Assert.IsNotEmpty(triggers);
+            CollectionAssert.IsEmpty(unknown);
+        }
+
+        // a misspelt field or room never ticks and gives no error, so look each name up
+        static void AddUnknownParts(string trigger, BPSnapshot snap, List<string> unknown)
+        {
+            foreach (string part in trigger.Split(new[] { "&&" }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var m = Regex.Match(part, @"^\s*(event|field|room)\s*:\s*(.+?)\s*(?:(?:>=|<=)\s*\d+)?\s*$");
+                string kind = m.Groups[1].Value, name = m.Groups[2].Value;
+
+                if (kind == "event" && BPTrigger.ResolveEvent(name, snap) != null)
+                    AddUnknownParts(BPTrigger.ResolveEvent(name, snap), snap, unknown);
+                else if (kind == "field" && snap.fields.ContainsKey(name)) continue;
+                else if (kind == "room" && BPTrigger.Evaluate("room:" + name + ">=0", snap)) continue; // true for any known room
+                else unknown.Add(part.Trim());
+            }
+        }
+    }
+}
