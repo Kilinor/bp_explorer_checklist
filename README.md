@@ -41,7 +41,7 @@ Follows the speedrun.com rules for Blue Prince / Explorer%:
 The header shows `IGT error` when the game's memory can't be read (permissions), when `StatsLogger` no longer has `_recordTimer` (the log then lists its fields) or has it as something other than a float (the log gives its type code), or when a run has been timed for a minute without `StatsLogger` being found.
 
 ### After a game update
-The app looks the timer up by name on every launch (no fixed addresses or byte signatures), so fields that only move need nothing. A renamed or changed one shows as `IGT error`, or the search never finds the class; start the run by hand meanwhile. What it depends on:
+The app looks the timer up by name on every launch (no fixed addresses or byte signatures), so fields that only move need nothing. A renamed class or timer field, or a timer that is no longer a float, shows as `IGT error` (a renamed class only once a run has been timed for a minute). Other changes may show no error: a renamed process just shows `Waiting for game`, and if `Active` is renamed and no similar name is left, the first static field is taken instead (check the name on the `static ... at +0x` line in `igt_log.txt`). Start the run by hand meanwhile. What it depends on:
 
 | What the app expects | Where to change it |
 | --- | --- |
@@ -49,7 +49,7 @@ The app looks the timer up by name on every launch (no fixed addresses or byte s
 | Class `StatsLogger` | `className` in `igt.json` |
 | Timer field `_recordTimer` | `TimerField` in `Assets/Scripts/IgtReader.cs`, then rebuild |
 | Static field `Active`, the running instance (else a static with a similar name, else the first static) | `StaticStorage("Active")` in `Assets/Scripts/IgtReader.cs` |
-| The timer is a float, in seconds, that restarts each day | `Assets/Scripts/Core/IgtDiscovery.cs` (`TryReadFloat`, `SaneTimer`) and `Process` in `IgtReader.cs` |
+| The timer is a float, in seconds, that restarts each day | `IsFloat` in `Assets/Scripts/Core/MonoClassReader.cs` (the type check, which runs first), `TryReadFloat` and `SaneTimer` in `Assets/Scripts/Core/IgtDiscovery.cs`, and `Process` in `IgtReader.cs` |
 | IL2CPP class and field record layout (only an engine upgrade should change it) | `Assets/Scripts/Core/MonoClassReader.cs` |
 
 To see the class's current field names without starting the game:
