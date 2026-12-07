@@ -532,6 +532,8 @@ namespace BPChecklist
             var rv = rows[id];
             s.count = count;
             bool complete = count >= rv.counterMax;
+            // taking one off a full counter is an untick: the save file must not fill it again
+            if (complete) autoSuppressed.Remove(id); else if (s.done) autoSuppressed.Add(id);
             s.done = complete;
             s.time = complete ? RunTime : 0f;
             rv.toggle.SetIsOnWithoutNotify(complete);

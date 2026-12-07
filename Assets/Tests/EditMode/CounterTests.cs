@@ -99,6 +99,40 @@ namespace BPChecklist.Tests
             Assert.IsFalse(state.done);
         }
 
+        [Test]
+        public void A_Counter_Stepped_Back_Is_Not_Filled_Again_By_The_Save_File()
+        {
+            SaveFileShowsTheCounterDone();
+
+            Click(PointerEventData.InputButton.Right);
+            Click(PointerEventData.InputButton.Right);
+            SaveFileShowsTheCounterDone();
+
+            Assert.AreEqual(6, state.count);
+            Assert.IsFalse(state.done);
+        }
+
+        [Test]
+        public void A_Counter_Filled_Again_By_Hand_Follows_The_Save_File_Again()
+        {
+            SaveFileShowsTheCounterDone();
+            Click(PointerEventData.InputButton.Right);
+            Click(PointerEventData.InputButton.Left);
+
+            state.done = false; // unticked without SetCount, so only the suppression could keep the save out
+            SaveFileShowsTheCounterDone();
+
+            Assert.IsTrue(state.done);
+        }
+
+        void SaveFileShowsTheCounterDone()
+        {
+            ((Dictionary<string, string>)Get("triggers"))["outer"] = "room:Parlor";
+            var save = new BPSnapshot { fileWriteUtc = DateTime.UtcNow };
+            save.rooms["Parlor"] = 1;
+            Call("OnSnapshot", save);
+        }
+
         Toggle Cell() { return host.GetComponentInChildren<Toggle>(true); }
 
         void Click(PointerEventData.InputButton button)
