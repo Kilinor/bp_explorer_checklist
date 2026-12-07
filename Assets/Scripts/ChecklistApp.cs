@@ -573,9 +573,14 @@ namespace BPChecklist
             if (changed) RefreshAll();
         }
 
+        // the first unfinished step the player can see: a collapsed section is passed over
         string FirstUndone()
         {
-            foreach (var id in order) if (!states[id].done) return id;
+            foreach (var sv in sections)
+            {
+                if (sv.collapsed) continue;
+                foreach (var id in sv.ids) if (!states[id].done) return id;
+            }
             return null;
         }
 
