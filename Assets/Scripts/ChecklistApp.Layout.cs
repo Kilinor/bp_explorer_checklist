@@ -70,6 +70,8 @@ namespace BPChecklist
             timerText.fontStyle = FontStyle.Bold;
             timerText.horizontalOverflow = HorizontalWrapMode.Overflow;
             Place(timerText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(12, -2), new Vector2(240, 50));
+            // the clocks change every frame: on canvases of their own, so the rest of the UI is not rebuilt with them
+            timerText.gameObject.AddComponent<Canvas>();
 
             // status: dot at the right edge, short label to its left
             statusDot = NewImage("StatusDot", header, UiSprites.Get(UiSprites.Icon.Dot), MutedColor);
@@ -91,6 +93,7 @@ namespace BPChecklist
             // next line: IGT on the left, progress on the right
             igtText = NewText("Igt", header, "", 12, TextAnchor.MiddleLeft, MutedColor);
             Place(igtText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(14, -67), new Vector2(190, 18));
+            igtText.gameObject.AddComponent<Canvas>();
             progressText = NewText("Progress", header, "", 12, TextAnchor.MiddleRight, MutedColor);
             Place(progressText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-12, -67), new Vector2(150, 18));
 
