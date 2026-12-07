@@ -656,6 +656,7 @@ namespace BPChecklist
         }
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
+        [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hWnd);
         [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr hWnd, ref POINT p);
         [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hWnd, out RECT r);
         [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr hWnd);
@@ -670,6 +671,7 @@ namespace BPChecklist
 
         IntPtr memDc, bmp;
         int bmpW, bmpH;
+        WindowCache gameWindow;
 
         static string CaptureHelp() { return "Windows"; }
 
@@ -687,7 +689,8 @@ namespace BPChecklist
             int ox = 0, oy = 0;
             int cw = Screen.currentResolution.width, ch = Screen.currentResolution.height;
             windowFound = false;
-            IntPtr hwnd = FindWindow(null, settings.windowTitle);
+            if (gameWindow == null) gameWindow = new WindowCache(() => FindWindow(null, settings.windowTitle), IsWindow);
+            IntPtr hwnd = gameWindow.Get(Time.unscaledTimeAsDouble);
             if (hwnd != IntPtr.Zero)
             {
                 var p = new POINT();
