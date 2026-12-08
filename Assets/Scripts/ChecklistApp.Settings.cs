@@ -75,6 +75,8 @@ namespace BPChecklist
             var title = NewText("Title", bar, "Settings", 16, TextAnchor.MiddleLeft, TextColor);
             title.fontStyle = FontStyle.Bold;
             Place(title.rectTransform, new Vector2(0, 0), new Vector2(1, 1), new Vector2(0, 0.5f), new Vector2(14, 0), new Vector2(-70, 0));
+            var version = NewText("Version", bar, VersionText(), 11, TextAnchor.MiddleRight, MutedColor);
+            Place(version.rectTransform, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-48, 0), new Vector2(160, 16));
             var close = NewButton(bar, "", ButtonColor, CloseSettings, 12, UiSprites.Icon.Close);
             Place(close.button.GetComponent<RectTransform>(), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-8, 0), new Vector2(32, 32));
 
@@ -115,6 +117,19 @@ namespace BPChecklist
             BuildSpeedrunComCard(body);
             BuildWatcherCard(body, "Stop watcher", "Stop when the trophy vanishes from the table (seen via the award title, back-dated)", "Auto stop", stopWatcher);
             BuildDangerCard(body);
+        }
+
+        // a built app carries the commit it was built from (BuildCommitStamp); in the editor there is none
+        static string VersionText()
+        {
+            string commit = "";
+            try
+            {
+                string path = Path.Combine(Application.streamingAssetsPath, VersionLabel.CommitFile);
+                if (File.Exists(path)) commit = File.ReadAllText(path);
+            }
+            catch (System.Exception e) { Debug.LogWarning("[BPChecklist] Could not read the build commit: " + e.Message); }
+            return VersionLabel.Format(Application.version, commit);
         }
 
         // ------------------------------------------------------------------ cards
