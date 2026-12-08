@@ -207,6 +207,46 @@ namespace BPChecklist.Tests
             Assert.IsFalse(BPTrigger.Evaluate("event:Chess_Selection_King", Snap()));
         }
 
+        [TestCase("0.5561134", true)]
+        [TestCase("1E-05", true)]
+        [TestCase("1", true)]
+        [TestCase("true", true)]
+        [TestCase("0", false)]
+        [TestCase("-0.5", false)]
+        [TestCase("false", false)]
+        [TestCase("NaN", false)]
+        [TestCase("", false)]
+        public void Field_Above_Zero_Counts_Decimals(string raw, bool ticks)
+        {
+            var s = Snap();
+            s.fields["MineCart"] = raw;
+            Assert.AreEqual(ticks, BPTrigger.Evaluate("field:MineCart>0", s));
+            Assert.AreEqual(ticks, BPTrigger.Evaluate("field:MineCart > 0", s));
+        }
+
+        [Test]
+        public void Above_Is_Strict()
+        {
+            var s = Snap();
+            s.fields["Chess Power"] = "2";
+            s.rooms["TOMB"] = 2;
+            Assert.IsTrue(BPTrigger.Evaluate("field:Chess Power>1", s));
+            Assert.IsFalse(BPTrigger.Evaluate("field:Chess Power>2", s));
+            Assert.IsTrue(BPTrigger.Evaluate("room:TOMB>1", s));
+            Assert.IsFalse(BPTrigger.Evaluate("room:TOMB>2", s));
+        }
+
+        // only ">" reads decimals: the other rules still need a whole number
+        [Test]
+        public void Other_Field_Rules_Do_Not_Read_Decimals()
+        {
+            var s = Snap();
+            s.fields["MineCart"] = "1.5";
+            Assert.IsFalse(BPTrigger.Evaluate("field:MineCart", s));
+            Assert.IsFalse(BPTrigger.Evaluate("field:MineCart>=1", s));
+            Assert.IsFalse(BPTrigger.Evaluate("field:MineCart<=2", s));
+        }
+
         [Test]
         public void Field_Maximum_Operator()
         {

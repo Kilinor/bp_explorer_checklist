@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace BPChecklist.Tests
 {
-    /// <summary>A checklist.json copied by an earlier version still gets the "All drafted" and microchip rules.</summary>
+    /// <summary>A checklist.json copied by an earlier version still gets the "All drafted", microchip and cart rules.</summary>
     public class RoomTriggerFillTests
     {
         static ChecklistDefinition BuiltIn()
@@ -101,21 +101,24 @@ namespace BPChecklist.Tests
         }
 
         [Test]
-        public void An_Older_Checklist_Gets_The_Microchip_Rules_When_Loaded()
+        public void An_Older_Checklist_Gets_The_Microchip_And_Cart_Rules_When_Loaded()
         {
             var old = BuiltIn();
             Item(old, "req_chip_bridge").trigger = null;
             Item(old, "req_chip_vase").trigger = null;
+            Item(old, "req_tomb_cart").trigger = null;
 
             FillOnLoad(old);
 
             Assert.AreEqual("field:Microchip 1 Location", Item(old, "req_chip_bridge").trigger);
             Assert.AreEqual("field:Vase2Break", Item(old, "req_chip_vase").trigger);
+            Assert.AreEqual("field:MineCart>0", Item(old, "req_tomb_cart").trigger);
         }
 
         [TestCase("req_chip_bridge", "field:Microchip 2 Location")]
         [TestCase("req_chip_vase", "field:Vase1Break")]
-        public void A_Microchip_Trigger_Written_In_The_File_Is_Kept(string id, string written)
+        [TestCase("req_tomb_cart", "field:MineCart>=1")]
+        public void A_Microchip_Or_Cart_Trigger_Written_In_The_File_Is_Kept(string id, string written)
         {
             var definition = Definition(new ChecklistItem { id = id, trigger = written });
 

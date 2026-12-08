@@ -76,11 +76,13 @@ Keyboard shortcuts work with either input backend. To move off the legacy Input 
 Edit-mode tests live in `Assets/Tests/EditMode` (Window > General > Test Runner > EditMode). The pure logic (`BPTrigger`, `BPSaveReader`, models) is in the `BPChecklist.Core` assembly so it can be tested.
 
 ## Save-file autotracking
-Reads the game's save (`MtHollyBlueprint.es3`) and auto-checks items that have a `"trigger"` (`event:Name`, `field:Key>=N`, `room:NAME`). The game writes its save at the end of each in-game day. If the save can't be read (locked by a sync or antivirus program, say), the app tries again after 2 s, doubling the wait up to a minute. An auto-checked item you untick by hand stays unticked until Reset, also after a relaunch.
+Reads the game's save (`MtHollyBlueprint.es3`) and auto-checks items that have a `"trigger"` (`event:Name`, `field:Key>=N`, `field:Key>N`, `room:NAME`). The game writes its save at the end of each in-game day. If the save can't be read (locked by a sync or antivirus program, say), the app tries again after 2 s, doubling the wait up to a minute. An auto-checked item you untick by hand stays unticked until Reset, also after a relaunch.
 
 Each colour under *All drafted* ticks once the save has a draft of every room of that colour, studio additions, found floorplans and outer rooms included. The Aquarium counts for Blue only, Maid's Chamber for Red only and The Armory for Gold. Black is the Treasure Trove and the Throne Room (the Tomb is part of Outer). A `checklist.json` from an earlier version gets these rules, and the Black box after Red, when it is loaded, without being rewritten; a `"trigger"` you wrote on one of these boxes is kept.
 
 Under *Microchips Found*, the *Bridge* box ticks once the save has `Microchip 1 Location` above 0, and the *Vase* box once it has `Vase2Break` true (Vase 2 holds the microchip). A `checklist.json` from an earlier version gets these rules the same way.
+
+The *Cart pulled* box under *Tomb* ticks once the save has `MineCart` above 0. It is a decimal number, which only `field:Key>N` reads. A `checklist.json` from an earlier version gets this rule the same way.
 
 ## Troubleshooting compile errors
 - **CS0436 / CS1061 about `ItemState`, `ProgressData`, `BPTrigger`**: old copies of scripts that moved into `Assets/Scripts/Core/` are still in `Assets/Scripts/`. Run `sh cleanup_stale_files.sh`.
