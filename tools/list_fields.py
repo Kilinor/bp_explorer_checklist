@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lists a class's field names from the game's IL2CPP metadata, without starting the game.
 
-For checking the names the in-game timer reader depends on after a game update (README, "After a game update"):
+For checking the names the in-game timer reader depends on after a game update (DEVELOPMENT.md, "After a game update"):
 
     python3 -I tools/list_fields.py "<game folder>/BLUE PRINCE_Data/il2cpp_data/Metadata/global-metadata.dat" StatsLogger
 
