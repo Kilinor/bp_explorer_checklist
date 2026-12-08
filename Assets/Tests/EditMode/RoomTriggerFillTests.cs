@@ -58,6 +58,28 @@ namespace BPChecklist.Tests
             foreach (var item in Colours(old)) Assert.AreEqual(Item(builtIn, item.id).trigger, item.trigger, item.id);
         }
 
+        [TestCase("event:Classroom_Added")]
+        [TestCase(null)]
+        public void An_Older_Checklist_Gets_The_Classroom_Draft_Rule_When_Loaded(string earlier)
+        {
+            var old = BuiltIn();
+            Item(old, "add_classroom").trigger = earlier;
+
+            FillOnLoad(old);
+
+            Assert.AreEqual("event:Classroom_Added || room:Classroom", Item(old, "add_classroom").trigger);
+        }
+
+        [Test]
+        public void A_Classroom_Trigger_Written_In_The_File_Is_Kept()
+        {
+            var definition = Definition(new ChecklistItem { id = "add_classroom", trigger = "room:Classroom>=2" });
+
+            definition.FillRoomTriggers(BuiltIn());
+
+            Assert.AreEqual("room:Classroom>=2", definition.sections[0].items[0].trigger);
+        }
+
         static System.Collections.Generic.List<ChecklistItem> Colours(ChecklistDefinition definition)
         {
             return definition.sections.SelectMany(section => section.items).Where(item => item.id.StartsWith("rooms_")).ToList();

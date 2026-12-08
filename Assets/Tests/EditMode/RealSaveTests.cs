@@ -182,6 +182,30 @@ namespace BPChecklist.Tests
         }
 
         [TestCase("BluePrint", true)]
+        [TestCase("BluePrint2", false)]
+        [TestCase("BluePrint3", false)]
+        [TestCase("BluePrint4", false)]
+        public void The_Classroom_Ticks_On_The_Slot_That_Has_It(string slotKey, bool ticks)
+        {
+            string trigger = DefaultTriggerItems().Single(item => item.id == "add_classroom").trigger;
+
+            Assert.AreEqual(ticks, BPTrigger.Evaluate(trigger, Slot(slotKey)));
+        }
+
+        [TestCase("false", 1, true)]
+        [TestCase("true", 0, true)]
+        [TestCase("false", 0, false)]
+        public void The_Classroom_Ticks_Once_Added_Or_Drafted(string added, int drafts, bool ticks)
+        {
+            string trigger = DefaultTriggerItems().Single(item => item.id == "add_classroom").trigger;
+            var snap = new BPSnapshot();
+            snap.fields["Classroom Added"] = added;
+            snap.rooms["CLASSROOM"] = drafts;
+
+            Assert.AreEqual(ticks, BPTrigger.Evaluate(trigger, snap));
+        }
+
+        [TestCase("BluePrint", true)]
         [TestCase("BluePrint2", true)]
         [TestCase("BluePrint3", false)]
         [TestCase("BluePrint4", true)]
@@ -233,7 +257,7 @@ namespace BPChecklist.Tests
         // a misspelt field or room never ticks and gives no error, so look each name up
         static void AddUnknownParts(string trigger, BPSnapshot snap, List<string> unknown)
         {
-            foreach (string part in trigger.Split(new[] { "&&" }, StringSplitOptions.RemoveEmptyEntries))
+            foreach (string part in trigger.Split(new[] { "&&", "||" }, StringSplitOptions.RemoveEmptyEntries))
             {
                 var m = Regex.Match(part, @"^\s*(event|field|room)\s*:\s*(.+?)\s*(?:(?:>=|<=)\s*\d+)?\s*$");
                 string kind = m.Groups[1].Value, name = m.Groups[2].Value;

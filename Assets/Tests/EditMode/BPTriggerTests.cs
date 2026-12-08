@@ -183,6 +183,22 @@ namespace BPChecklist.Tests
             Assert.IsFalse(BPTrigger.Evaluate("room:Toolshed && room:Hovel", s));   // second room never visited
         }
 
+        [TestCase(false, false, false, false)]
+        [TestCase(true, false, false, true)]
+        [TestCase(false, true, false, false)]
+        [TestCase(false, false, true, false)]
+        [TestCase(false, true, true, true)]
+        public void An_Or_Trigger_Needs_One_Side_And_Binds_Looser_Than_And(bool added, bool shed, bool shrine, bool ticks)
+        {
+            var s = Snap();
+            s.fields["Classroom Added"] = added ? "true" : "false";
+            s.rooms["TOOLSHED"] = shed ? 1 : 0;
+            s.rooms["SHRINE"] = shrine ? 1 : 0;
+
+            Assert.AreEqual(ticks, BPTrigger.Evaluate("field:Classroom Added || room:Toolshed && room:Shrine", s));
+            Assert.AreEqual(ticks, BPTrigger.Evaluate("room:Toolshed && room:Shrine || event:Classroom_Added", s));
+        }
+
         [Test]
         public void West_Gate_And_Room_8_Resolve()
         {

@@ -80,6 +80,8 @@ Reads the game's save (`MtHollyBlueprint.es3`) and auto-checks items that have a
 
 Each colour under *All drafted* ticks once the save has a draft of every room of that colour, studio additions, found floorplans and outer rooms included. The Aquarium counts for Blue only, Maid's Chamber for Red only and The Armory for Gold. Black is the Treasure Trove and the Throne Room (the Tomb is part of Outer). A `checklist.json` from an earlier version gets these rules, and the Black box after Red, when it is loaded, without being rewritten; a `"trigger"` you wrote on one of these boxes is kept.
 
+The *Classroom* box under *Studio additions* ticks once the save has `Classroom Added` true or a draft of the Classroom. In a `"trigger"`, `||` means one part is enough (`&&` binds tighter). A `checklist.json` from an earlier version gets this rule in place of its old one.
+
 Under *Microchips Found*, the *Bridge* box ticks once the save has `Microchip 1 Location` above 0, and the *Vase* box once it has `Vase2Break` true (Vase 2 holds the microchip). A `checklist.json` from an earlier version gets these rules the same way.
 
 ## Troubleshooting compile errors

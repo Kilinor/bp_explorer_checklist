@@ -15,6 +15,7 @@ namespace BPChecklist
     ///   "field:Reservoir Level<=6"    ... or a maximum
     ///   "room:PLANETARIUM"            RoomRecords draft count &gt;= 1 (or "room:NAME>=2"); names ignore case/spacing
     ///   "room:A && room:B"            all parts must be true
+    ///   "event:A || room:B"           one part is enough; "&&" binds tighter than "||"
     /// </summary>
     public static class BPTrigger
     {
@@ -105,6 +106,14 @@ namespace BPChecklist
         static bool Evaluate(string trigger, BPSnapshot snap, int depth)
         {
             if (snap == null || string.IsNullOrWhiteSpace(trigger) || depth > 2) return false;
+
+            // "event:A || room:B" = one part is enough; split first, so a part may itself be an "&&" list
+            if (trigger.Contains("||"))
+            {
+                foreach (string part in trigger.Split(new[] { "||" }, StringSplitOptions.RemoveEmptyEntries))
+                    if (Evaluate(part, snap, depth)) return true;
+                return false;
+            }
 
             // "room:A && room:B" = every part must hold
             if (trigger.Contains("&&"))

@@ -97,6 +97,26 @@ namespace BPChecklist
             }
 
             if (black != null) AddAfter("rooms_red", black);
+            UpdateClassroomTrigger(builtIn);
+        }
+
+        // the Classroom box now ticks on a draft too: a checklist.json copied earlier has the old built-in rule
+        void UpdateClassroomTrigger(ChecklistDefinition builtIn)
+        {
+            ChecklistItem box = Find("add_classroom"), current = builtIn.Find("add_classroom");
+            if (box == null || current == null) return;
+            if (string.IsNullOrWhiteSpace(box.trigger) || box.trigger == "event:Classroom_Added") box.trigger = current.trigger;
+        }
+
+        ChecklistItem Find(string id)
+        {
+            foreach (var sec in sections)
+            {
+                if (sec == null || sec.items == null) continue;
+                foreach (var item in sec.items)
+                    if (item != null && item.id == id) return item;
+            }
+            return null;
         }
 
         // does nothing if the file already has the box, or has no box to put it after

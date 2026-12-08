@@ -225,7 +225,7 @@
           "id": "add_classroom",
           "text": "Classroom",
           "group": "Studio additions",
-          "trigger": "event:Classroom_Added"
+          "trigger": "event:Classroom_Added || room:Classroom"
         },
         {
           "id": "add_solarium",
