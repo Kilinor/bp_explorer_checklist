@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace BPChecklist.Tests
 {
-    /// <summary>A checklist.json copied by an earlier version still gets the "All drafted" and Vase microchip rules.</summary>
+    /// <summary>A checklist.json copied by an earlier version still gets the "All drafted" and microchip rules.</summary>
     public class RoomTriggerFillTests
     {
         static ChecklistDefinition BuiltIn()
@@ -101,25 +101,27 @@ namespace BPChecklist.Tests
         }
 
         [Test]
-        public void An_Older_Checklist_Gets_The_Vase_Microchip_Rule_When_Loaded()
+        public void An_Older_Checklist_Gets_The_Microchip_Rules_When_Loaded()
         {
             var old = BuiltIn();
+            Item(old, "req_chip_bridge").trigger = null;
             Item(old, "req_chip_vase").trigger = null;
 
             FillOnLoad(old);
 
+            Assert.AreEqual("field:Microchip 1 Location", Item(old, "req_chip_bridge").trigger);
             Assert.AreEqual("field:Vase2Break", Item(old, "req_chip_vase").trigger);
-            Assert.IsTrue(string.IsNullOrEmpty(Item(old, "req_chip_bridge").trigger));
         }
 
-        [Test]
-        public void A_Vase_Microchip_Trigger_Written_In_The_File_Is_Kept()
+        [TestCase("req_chip_bridge", "field:Microchip 2 Location")]
+        [TestCase("req_chip_vase", "field:Vase1Break")]
+        public void A_Microchip_Trigger_Written_In_The_File_Is_Kept(string id, string written)
         {
-            var definition = Definition(new ChecklistItem { id = "req_chip_vase", trigger = "field:Vase1Break" });
+            var definition = Definition(new ChecklistItem { id = id, trigger = written });
 
             definition.FillRoomTriggers(BuiltIn());
 
-            Assert.AreEqual("field:Vase1Break", definition.sections[0].items[0].trigger);
+            Assert.AreEqual(written, definition.sections[0].items[0].trigger);
         }
 
         [Test]

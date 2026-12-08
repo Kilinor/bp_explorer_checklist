@@ -117,7 +117,8 @@
         {
           "id": "req_chip_bridge",
           "text": "Bridge",
-          "group": "Microchips Found"
+          "group": "Microchips Found",
+          "trigger": "field:Microchip 1 Location"
         },
         {
           "id": "req_chip_vase",
