@@ -104,7 +104,7 @@ namespace BPChecklist.Tests
         // slot 1 has everything except the Knight selection: "Chess Power" holds only the piece chosen now (the King)
         [TestCase("BluePrint",
             "req_flame_orch req_flame_gem req_flame_hovel req_flame_school req_chess_king req_perm_gem req_perm_orchard " +
-            "req_perm_grotto req_perm_westgate req_foundation_drafted req_foundation req_bsmt_hammer req_bsmt_pump " +
+            "req_perm_grotto req_perm_westgate req_tomb_cart req_foundation_drafted req_foundation req_bsmt_hammer req_bsmt_pump " +
             "req_chip_bridge req_chip_vase pool_pump pool_locker pool_sauna fp_conservatory fp_planetarium fp_lostfound fp_treasure fp_throne " +
             "fp_mechanarium fp_tunnel fp_exhibit add_dovecote add_kennel add_casino add_clocktower add_classroom " +
             "add_solarium add_vestibule add_dormitory room46 room8 rooms_blue rooms_green rooms_violet rooms_orange " +
@@ -228,6 +228,17 @@ namespace BPChecklist.Tests
             Assert.AreEqual(ticks, BPTrigger.Evaluate(trigger, Slot(slotKey)));
         }
 
+        [TestCase("BluePrint", true)]
+        [TestCase("BluePrint2", false)]
+        [TestCase("BluePrint3", false)]
+        [TestCase("BluePrint4", false)]
+        public void Cart_Pulled_Ticks_Once_The_Mine_Cart_Has_Moved(string slotKey, bool ticks)
+        {
+            string trigger = DefaultTriggerItems().Single(item => item.id == "req_tomb_cart").trigger;
+
+            Assert.AreEqual(ticks, BPTrigger.Evaluate(trigger, Slot(slotKey)));
+        }
+
         // a room left out of every rule would let its colour tick early
         [Test]
         public void Every_Room_Is_In_A_Colour_Rule()
@@ -259,7 +270,7 @@ namespace BPChecklist.Tests
         {
             foreach (string part in trigger.Split(new[] { "&&", "||" }, StringSplitOptions.RemoveEmptyEntries))
             {
-                var m = Regex.Match(part, @"^\s*(event|field|room)\s*:\s*(.+?)\s*(?:(?:>=|<=)\s*\d+)?\s*$");
+                var m = Regex.Match(part, @"^\s*(event|field|room)\s*:\s*(.+?)\s*(?:(?:>=|<=|>)\s*\d+)?\s*$");
                 string kind = m.Groups[1].Value, name = m.Groups[2].Value;
 
                 if (kind == "event" && BPTrigger.ResolveEvent(name, snap) != null)

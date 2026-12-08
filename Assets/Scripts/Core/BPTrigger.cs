@@ -13,6 +13,7 @@ namespace BPChecklist
     ///   "field:Room 46 Reached"       a raw save field: true, or an integer &gt;= 1
     ///   "field:Chess Power>=3"        a raw save field with a minimum integer value
     ///   "field:Reservoir Level<=6"    ... or a maximum
+    ///   "field:MineCart&gt;0"           ... or a value to be above; decimals such as 0.5 count here only
     ///   "room:PLANETARIUM"            RoomRecords draft count &gt;= 1 (or "room:NAME>=2"); names ignore case/spacing
     ///   "room:A && room:B"            all parts must be true
     ///   "event:A || room:B"           one part is enough; "&&" binds tighter than "||"
@@ -20,7 +21,7 @@ namespace BPChecklist
     public static class BPTrigger
     {
         static readonly Regex SpecRe = new Regex(
-            @"^\s*(event|field|room)\s*:\s*(.+?)\s*(?:(>=|<=)\s*(\d+))?\s*$",
+            @"^\s*(event|field|room)\s*:\s*(.+?)\s*(?:(>=|<=|>)\s*(\d+))?\s*$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         /// <summary>
@@ -154,6 +155,7 @@ namespace BPChecklist
 
         static bool Compare(int value, string op, int limit)
         {
+            if (op == ">") return value > limit;
             return op == "<=" ? value <= limit : value >= limit;
         }
 
@@ -161,6 +163,11 @@ namespace BPChecklist
         {
             if (string.Equals(raw, "true", StringComparison.OrdinalIgnoreCase)) return Compare(1, op, limit);
             if (string.Equals(raw, "false", StringComparison.OrdinalIgnoreCase)) return Compare(0, op, limit) && op == "<=";
+            if (op == ">")
+            {
+                double d;
+                return double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out d) && d > limit;
+            }
             int n;
             return int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out n) && Compare(n, op, limit);
         }
