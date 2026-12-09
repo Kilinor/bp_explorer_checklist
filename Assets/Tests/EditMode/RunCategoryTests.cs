@@ -129,8 +129,15 @@ namespace BPChecklist.Tests
                 forGame = settings.game,
                 forCategory = settings.category,
                 forSubcategories = SpeedrunCom.SubcategoriesKey(settings.EffectiveSubcategories()),
-                gameId = "g", categoryId = "c", varQuery = "&var-ql6m3z78=qj7ork7q",
-                wr = 5599, wrPlayer = "A", pb = 6000, pbPlace = 4, fetched = "2026-12-09 10:00", exactMatch = true
+                gameId = "g",
+                categoryId = "c",
+                varQuery = "&var-ql6m3z78=qj7ork7q",
+                wr = 5599,
+                wrPlayer = "A",
+                pb = 6000,
+                pbPlace = 4,
+                fetched = "2026-12-09 10:00",
+                exactMatch = true
             };
         }
 
