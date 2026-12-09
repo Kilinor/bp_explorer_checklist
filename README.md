@@ -50,6 +50,13 @@ Follows the speedrun.com rules for Blue Prince / Explorer%:
 - You can always start/pause by hand with the Start button.
 - **A paused run is unofficial** (pausing invalidates it on speedrun.com). Once you press Pause, or Resume (also after restarting the app mid-run), or the trophy is seen while the clock is stopped, the run stays unofficial until Reset or the next start: its finish time is still recorded and shown, marked `Unofficial (paused)`, but it never updates or replaces the PB in `pb.json`.
 
+### Jr Explorer
+Settings > Category has **Explorer%** (the default) and **Jr Explorer**, shown together with the Explorer% sub-category choice. Like the sub-category it can be changed only before a run starts (or after a Reset). While Jr Explorer is selected:
+- the **Unlocks** section (Floorplans and Studio additions) is hidden; choosing Explorer% again brings it back, with its ticks;
+- the **stop watcher never arms** (its Settings card says so; your Explorer% "Auto stop" setting is kept for when you switch back). The finish is manual: tick **Stop timer** to stop the clock;
+- the speedrun.com lookup (WR and PB) uses the Jr Explorer category on the "Blue Prince Category Extensions" game, with no sub-category; `runCategory` in `speedrun_com.json` holds the choice;
+- the best run is kept apart, in `pb_jr_explorer.json`.
+
 ### Stop watcher
 **Stop: screen watcher** on the "THE EXPLORER'S TROPHY" title of the award screen. The moment that ends the run, the trophy vanishing from the table, can't be watched directly: the trophy sits in whichever room was drafted last. The award screen that follows always plays out the same way, so the watcher waits for its title to settle and the stop is back-dated by the gap between the two, **2.42 s** (`backdateSeconds` in `watch_stop.json`). Measured frame by frame on three run videos at 30 fps: 71 frames in the Morning Room, 74 in the Throne Room and 73 in the Vestibule (the differences come from how long the shrinking trophy stays visible). 2.42 s is the average, and all three runs stop within about 0.05 s of the real frame.
 

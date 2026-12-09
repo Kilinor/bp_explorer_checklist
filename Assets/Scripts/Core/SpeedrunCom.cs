@@ -16,10 +16,23 @@ namespace BPChecklist
         // leaderboard's default, as the site does
         public List<string> subcategories = new List<string>();
         public string subCategory = RunCategory.DefaultSub; // Explorer% ruleset: "Glitchless" or "NMG", chosen in Settings
+        public string runCategory = RunCategory.DefaultCategory; // "Explorer%" or "Jr Explorer", chosen in Settings
         public float refreshMinutes = 30f;
 
-        /// <summary>The subcategory choices a lookup uses: the chosen ruleset, then the others listed above.</summary>
-        public List<string> EffectiveSubcategories() { return RunCategory.WithRuleset(subcategories, subCategory); }
+        /// <summary>The game a lookup uses: the one above, or Jr Explorer's own.</summary>
+        public string EffectiveGame() { return RunCategory.LookupGame(runCategory, game); }
+
+        /// <summary>The category a lookup uses: the one above, or Jr Explorer.</summary>
+        public string EffectiveCategory() { return RunCategory.LookupCategory(runCategory, category); }
+
+        /// <summary>
+        /// The subcategory choices a lookup uses: the chosen ruleset, then the others listed above. Jr Explorer has none
+        /// (what is listed above belongs to the Explorer% board).
+        /// </summary>
+        public List<string> EffectiveSubcategories()
+        {
+            return RunCategory.HasSubCategory(runCategory) ? RunCategory.WithRuleset(subcategories, subCategory) : new List<string>();
+        }
     }
 
     /// <summary>The last lookup, kept in speedrun_com_cache.json so the header has numbers offline.</summary>
@@ -261,8 +274,8 @@ namespace BPChecklist
         /// </summary>
         public static void DropOtherBoard(SrcResult cached, SrcSettings settings)
         {
-            if (string.Equals(cached.forGame, settings.game, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(cached.forCategory, settings.category, StringComparison.OrdinalIgnoreCase)
+            if (string.Equals(cached.forGame, settings.EffectiveGame(), StringComparison.OrdinalIgnoreCase)
+                && string.Equals(cached.forCategory, settings.EffectiveCategory(), StringComparison.OrdinalIgnoreCase)
                 && string.Equals(cached.forSubcategories, SubcategoriesKey(settings.EffectiveSubcategories()), StringComparison.OrdinalIgnoreCase))
                 return;
             cached.gameId = null; cached.categoryId = null; cached.categoryName = null;

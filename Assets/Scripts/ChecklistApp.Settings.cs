@@ -116,7 +116,8 @@ namespace BPChecklist
             BuildTimerCard(body);
             BuildCategoryCard(body);
             BuildSpeedrunComCard(body);
-            BuildWatcherCard(body, "Stop watcher", "Stop when the trophy vanishes from the table (seen via the award title, back-dated)", "Auto stop", stopWatcher);
+            if (AutoStop) BuildWatcherCard(body, "Stop watcher", "Stop when the trophy vanishes from the table (seen via the award title, back-dated)", "Auto stop", stopWatcher);
+            else BuildStopWatcherOffCard(body);
             BuildDangerCard(body);
         }
 
@@ -216,13 +217,28 @@ namespace BPChecklist
             NewButton(card, "Search game memory again", ButtonColor, () => igt.Rescan(), 12);
         }
 
-        // the Explorer% sub-category: which speedrun.com board is looked up and which best run is kept
+        // the category (Explorer% or Jr Explorer) and, for Explorer%, its sub-category: which speedrun.com board is
+        // looked up, which best run is kept and which sections the checklist shows
         void BuildCategoryCard(Transform body)
         {
             var card = NewCard(body, "Category");
             NewText("CategoryName", card, CategoryText(), 13, TextAnchor.MiddleLeft, TextColor);
 
-            var seg = NewRect("SubCategories", card);
+            BuildChoiceRow(card, "Categories", RunCategory.Categories, src.Settings.runCategory, ChooseCategory);
+            if (RunCategory.HasSubCategory(src.Settings.runCategory))
+                BuildChoiceRow(card, "SubCategories", RunCategory.SubCategories, src.Settings.subCategory, ChooseSubCategory);
+
+            NewText("CategoryNote", card, !CategoryCanChange
+                    ? "A run has started: Reset to change the category."
+                    : RunCategory.IsJrExplorer(src.Settings.runCategory)
+                        ? "Jr Explorer has its own best run. Unlocks (Studio additions, Floorplans) are hidden; you stop the timer yourself."
+                        : "NMG and Glitchless keep separate best runs.", 11, TextAnchor.UpperLeft, MutedColor);
+        }
+
+        // a segmented selector: one button per choice, the chosen one highlighted
+        void BuildChoiceRow(Transform card, string name, string[] choices, string chosen, System.Action<string> choose)
+        {
+            var seg = NewRect(name, card);
             Fill(seg, BoxColor, 7f);
             var segLe = seg.gameObject.AddComponent<LayoutElement>();
             segLe.minHeight = segLe.preferredHeight = 32;
@@ -231,25 +247,47 @@ namespace BPChecklist
             segHlg.spacing = 3;
             segHlg.childControlWidth = segHlg.childControlHeight = true;
             segHlg.childForceExpandWidth = segHlg.childForceExpandHeight = true;
-            foreach (string name in RunCategory.SubCategories)
+            foreach (string name2 in choices)
             {
-                string sub = name;
-                bool selected = sub == src.Settings.subCategory;
-                var b = NewButton(seg, sub, selected ? AccentFillColor : BoxColor, () => ChooseSubCategory(sub), 12);
+                string choice = name2;
+                bool selected = choice == chosen;
+                var b = NewButton(seg, choice, selected ? AccentFillColor : BoxColor, () => choose(choice), 12);
                 b.layout.minHeight = 26f;
                 b.label.color = selected ? TextColor : MutedColor;
             }
-
-            NewText("CategoryNote", card, CategoryCanChange
-                    ? "NMG and Glitchless keep separate best runs."
-                    : "A run has started: Reset to change the category.", 11, TextAnchor.UpperLeft, MutedColor);
         }
 
-        string CategoryText() { return src.Settings.category + " (" + src.Settings.subCategory + ")"; }
+        // Jr Explorer: the watcher never arms, so there is nothing to switch or calibrate
+        void BuildStopWatcherOffCard(Transform body)
+        {
+            var card = NewCard(body, "Stop watcher");
+            NewText("Desc", card, "Off in Jr Explorer: finish by hand (tick Stop timer). Your Explorer% setting is kept.", 11, TextAnchor.UpperLeft, MutedColor);
+        }
+
+        string CategoryText() { return RunCategory.Describe(src.Settings.runCategory, src.Settings.subCategory); }
 
         bool CategoryCanChange
         {
             get { return RunCategory.CanChange(running, progress.finished, Mathf.Max(progress.elapsed, (float)progress.rta)); }
+        }
+
+        void ChooseCategory(string category)
+        {
+            category = RunCategory.NormalizeCategory(category);
+            if (category == src.Settings.runCategory || !CategoryCanChange) return;
+            src.SetCategory(category);
+            stopWatcher.Disarm();
+            LoadPb(); // the best run of that category
+
+            // the checklist shows that category's sections: load it again, as Reset checklist to default does (progress is kept)
+            Save();
+            order.Clear();
+            states.Clear();
+            triggers.Clear();
+            LoadData();
+            RebuildUI();
+            if (monitor != null && monitor.Latest != null) OnSnapshot(monitor.Latest); // re-apply what the save already shows
+            OpenSettings(); // redraw so the selection and the cards update
         }
 
         void ChooseSubCategory(string sub)
@@ -296,7 +334,7 @@ namespace BPChecklist
         {
             var r = src.Result;
             var lines = new List<string>();
-            string board = string.IsNullOrEmpty(r.categoryName) ? src.Settings.category : r.categoryName;
+            string board = string.IsNullOrEmpty(r.categoryName) ? src.Settings.EffectiveCategory() : r.categoryName;
             if (!string.IsNullOrEmpty(r.subcategoryText)) board += " (" + r.subcategoryText + ")";
             lines.Add(board);
             lines.Add(r.wr > 0 ? "WR " + FormatTime((float)r.wr, true) + (string.IsNullOrEmpty(r.wrPlayer) ? "" : " by " + r.wrPlayer) : "WR --");
@@ -454,7 +492,7 @@ namespace BPChecklist
         void ToggleWatcher(WatcherUi ui)
         {
             ui.w.SetEnabled(!ui.w.Enabled);
-            if (ui.w.Enabled && running) ui.w.Arm(); // there is only something to stop while a run is going
+            if (ui.w.Enabled && running && (ui.w != stopWatcher || AutoStop)) ui.w.Arm(); // there is only something to stop while a run is going
             SetSwitch(ui.toggle, ui.w.Enabled);
         }
 
@@ -514,7 +552,7 @@ namespace BPChecklist
 
         string ClearPbLabel()
         {
-            string what = "this app's best " + src.Settings.subCategory + " run";
+            string what = "this app's best " + (RunCategory.HasSubCategory(src.Settings.runCategory) ? src.Settings.subCategory : RunCategory.JrExplorer) + " run";
             return pb != null ? "Clear " + what + " (" + FormatTime((float)pb.rta, false) + ")" : "Clear " + what + " (none yet)";
         }
 

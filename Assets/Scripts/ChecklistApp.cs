@@ -313,6 +313,7 @@ namespace BPChecklist
             }
             def.MakeIdsUnique();
             FillRoomTriggers();
+            def = RunCategory.VisibleSections(def, src.Settings.runCategory); // Jr Explorer leaves some sections out; checklist.json is not touched
 
             // load saved progress (a damaged file falls back to progress.json.bak)
             progressFile = new GuardedFile<ProgressData>(progressPath,
@@ -379,7 +380,7 @@ namespace BPChecklist
             nextSave = Time.unscaledTime + 10f;
             elapsedHistory.Clear();
 
-            stopWatcher.Arm();
+            ArmStopWatcher();
             CollapseStartSections();
 
             UpdateTimerText();
@@ -427,7 +428,7 @@ namespace BPChecklist
             stopWatcher.Disarm();
             if (RunStop.Finish(progress, paused)) RecordFinish(); // an unofficial run leaves the PB alone
 
-            CheckItem("fin_stop");
+            CheckItem(StopItemId);
             UpdateTimerText();
             UpdateStartLabel();
             Save();
@@ -440,13 +441,21 @@ namespace BPChecklist
             StartRun(igt.TotalSeconds);
         }
 
+        // Jr Explorer is finished by hand: the watcher stays disarmed there, and its Enabled setting is left as the player had it
+        bool AutoStop { get { return RunCategory.AutoStopAllowed(src.Settings.runCategory); } }
+
+        void ArmStopWatcher()
+        {
+            if (AutoStop) stopWatcher.Arm(); else stopWatcher.Disarm();
+        }
+
         void OnTrophyTitleShown() { StopRun(stopWatcher.LeadSeconds + stopWatcher.BackdateSeconds); }
 
         void OnStartPauseClicked()
         {
             if (!StartButton.Enabled(progress)) return; // resuming a finished run would lose its finish
             if (!running && progress.elapsed <= 0.01f) { StartRun(0f); return; }
-            if (!running && !progress.finished) stopWatcher.Arm(); // resumed, maybe after a relaunch: StartRun never ran
+            if (!running && !progress.finished) ArmStopWatcher(); // resumed, maybe after a relaunch: StartRun never ran
             running = !running;
             RunStop.PlayerPaused(progress); // Pause or Resume: either way the player had stopped the clock
             if (running) { RtaResume(); progress.finished = false; }
@@ -506,6 +515,8 @@ namespace BPChecklist
 
         // ------------------------------------------------------------------ items, sections
 
+        const string StopItemId = RunCategory.StopItemId;
+
         void OnToggled(string id, bool value)
         {
             var s = states[id];
@@ -524,6 +535,7 @@ namespace BPChecklist
             s.time = value ? RunTime : 0f;
             RefreshAll();
             Save();
+            if (value && id == StopItemId && !AutoStop) StopRun(0f); // finishing by hand: nothing else will stop the clock
         }
 
         // right-click on a counter: one less, whether or not it is finished
@@ -825,8 +837,8 @@ namespace BPChecklist
 
         // ---- personal best (RTA at the Explorer Trophy)
 
-        // one file per Explorer% sub-category, so an NMG run never touches the Glitchless best and vice versa
-        string PbPath { get { return System.IO.Path.Combine(Application.persistentDataPath, RunCategory.PbFileName(src.Settings.subCategory)); } }
+        // one file per category and Explorer% sub-category, so an NMG run never touches the Glitchless best and vice versa
+        string PbPath { get { return System.IO.Path.Combine(Application.persistentDataPath, RunCategory.PbFileName(src.Settings.runCategory, src.Settings.subCategory)); } }
 
         void LoadPb()
         {
