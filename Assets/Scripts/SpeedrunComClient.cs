@@ -28,8 +28,9 @@ namespace BPChecklist
         float lastStarted = -999f;
         string body, error;   // last request
         string lookupUser;    // the name the lookup in progress started with
+        string lookupSub;     // the sub-category it started with
 
-        bool NameChanged { get { return Settings.user != lookupUser; } }
+        bool NameChanged { get { return Settings.user != lookupUser || Settings.subCategory != lookupSub; } }
 
         static string SettingsPath { get { return Path.Combine(Application.persistentDataPath, "speedrun_com.json"); } }
         static string CachePath { get { return Path.Combine(Application.persistentDataPath, "speedrun_com_cache.json"); } }
@@ -38,6 +39,7 @@ namespace BPChecklist
         {
             Settings = Load<SrcSettings>(SettingsPath) ?? new SrcSettings();
             if (Settings.subcategories == null) Settings.subcategories = new List<string>();
+            Settings.subCategory = RunCategory.NormalizeSub(Settings.subCategory);
             if (!File.Exists(SettingsPath)) Save(SettingsPath, Settings); // so it can be edited by hand
             Result = Load<SrcResult>(CachePath) ?? new SrcResult();
             SpeedrunCom.DropUnverified(Result);
@@ -84,19 +86,34 @@ namespace BPChecklist
             if (Updated != null) Updated();
         }
 
+        /// <summary>Switch to the Glitchless or NMG leaderboard: the other one's times are dropped, and it is looked up at once.</summary>
+        public void SetSubCategory(string sub)
+        {
+            sub = RunCategory.NormalizeSub(sub);
+            if (sub == Settings.subCategory) return;
+            Settings.subCategory = sub;
+            Save(SettingsPath, Settings);
+            SpeedrunCom.DropOtherBoard(Result, Settings);
+            lastStarted = -999f;
+            nextRefresh = Time.unscaledTime + 0.5f; // as soon as any lookup in progress is done
+            if (Updated != null) Updated();
+        }
+
         // ------------------------------------------------------------------ the lookup
 
         IEnumerator Lookup()
         {
             Busy = true;
             lookupUser = Settings.user;
+            lookupSub = Settings.subCategory;
             lastStarted = Time.unscaledTime;
             float minutes = Mathf.Max(5f, Settings.refreshMinutes);
             nextRefresh = Time.unscaledTime + minutes * 60f;
             Status = "Looking up...";
 
             var r = Result;
-            string subsKey = SpeedrunCom.SubcategoriesKey(Settings.subcategories);
+            var choices = Settings.EffectiveSubcategories();
+            string subsKey = SpeedrunCom.SubcategoriesKey(choices);
             bool sameBoard = !string.IsNullOrEmpty(r.gameId) && !string.IsNullOrEmpty(r.categoryId)
                              && r.forGame == Settings.game && r.forCategory == Settings.category && r.forSubcategories == subsKey;
             Dictionary<string, string> subs = null;
@@ -120,7 +137,7 @@ namespace BPChecklist
 
                 yield return Get(SpeedrunCom.VariablesUrl(catId));
                 string subText = "";
-                subs = Parse(() => SpeedrunCom.PickSubcategories(body, Settings.subcategories, out subText));
+                subs = Parse(() => SpeedrunCom.PickSubcategories(body, choices, out subText));
                 if (subs == null) { Finish(error ?? "Could not read the subcategories"); yield break; }
 
                 r.gameId = gameId;

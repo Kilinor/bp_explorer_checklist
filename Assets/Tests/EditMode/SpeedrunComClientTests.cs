@@ -34,7 +34,7 @@ namespace BPChecklist.Tests
                 categoryId = "c",
                 forGame = settings.game,
                 forCategory = settings.category,
-                forSubcategories = string.Join("|", settings.subcategories.ToArray())
+                forSubcategories = SpeedrunCom.SubcategoriesKey(settings.EffectiveSubcategories())
             };
             type.GetProperty("Settings").SetValue(client, settings);
             type.GetProperty("Result").SetValue(client, result);
