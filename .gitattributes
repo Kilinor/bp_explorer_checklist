@@ -172,3 +172,6 @@ LightingData.asset     binary
 
 # Blue Prince save fixtures are encrypted: never convert line endings or diff them
 *.es3                   binary
+
+# The app icon is small and edited rarely: keep it as a normal git file (no LFS server needed to build)
+Assets/Icons/*.png      -filter -diff -merge binary

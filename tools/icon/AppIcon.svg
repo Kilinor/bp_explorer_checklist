@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1B2A4A"/>
+      <stop offset="1" stop-color="#0E1526"/>
+    </linearGradient>
+    <pattern id="grid" width="64" height="64" patternUnits="userSpaceOnUse">
+      <path d="M64 0H0V64" fill="none" stroke="#5B8BD6" stroke-opacity="0.16" stroke-width="3"/>
+    </pattern>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#B9791F"/>
+      <stop offset="0.35" stop-color="#FFE08A"/>
+      <stop offset="0.6" stop-color="#F2B640"/>
+      <stop offset="1" stop-color="#A9661A"/>
+    </linearGradient>
+    <linearGradient id="goldV" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFE7A0"/>
+      <stop offset="1" stop-color="#C98A2B"/>
+    </linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6EE6A0"/>
+      <stop offset="1" stop-color="#2FA866"/>
+    </linearGradient>
+    <clipPath id="sq"><rect x="40" y="40" width="944" height="944" rx="210"/></clipPath>
+  </defs>
+
+  <!-- blueprint tile -->
+  <g clip-path="url(#sq)">
+    <rect x="40" y="40" width="944" height="944" fill="url(#bg)"/>
+    <rect x="40" y="40" width="944" height="944" fill="url(#grid)"/>
+  </g>
+  <rect x="40" y="40" width="944" height="944" rx="210" fill="none" stroke="#7FA8E8" stroke-opacity="0.35" stroke-width="10"/>
+
+  <!-- trophy (original design: cup, handles, stem, stepped base, compass star) -->
+  <g stroke="#3A2208" stroke-width="14" stroke-linejoin="round">
+    <!-- handles -->
+    <path d="M300 300 C180 300 170 470 330 520" fill="none" stroke="#3A2208" stroke-width="58" stroke-linecap="round"/>
+    <path d="M724 300 C844 300 854 470 694 520" fill="none" stroke="#3A2208" stroke-width="58" stroke-linecap="round"/>
+    <path d="M300 300 C180 300 170 470 330 520" fill="none" stroke="url(#goldV)" stroke-width="34" stroke-linecap="round"/>
+    <path d="M724 300 C844 300 854 470 694 520" fill="none" stroke="url(#goldV)" stroke-width="34" stroke-linecap="round"/>
+    <!-- cup -->
+    <path d="M282 250 H742 V330 C742 480 640 585 512 585 C384 585 282 480 282 330 Z" fill="url(#gold)"/>
+    <!-- rim -->
+    <rect x="262" y="226" width="500" height="50" rx="22" fill="url(#goldV)"/>
+    <!-- stem -->
+    <path d="M462 580 H562 L548 690 H476 Z" fill="url(#gold)"/>
+    <!-- base -->
+    <rect x="392" y="688" width="240" height="56" rx="14" fill="url(#gold)"/>
+    <rect x="342" y="740" width="340" height="66" rx="18" fill="url(#goldV)"/>
+  </g>
+  <!-- compass star on the cup -->
+  <path d="M512 300 L534 382 L612 404 L534 426 L512 508 L490 426 L412 404 L490 382 Z" fill="#7A4A12" opacity="0.85"/>
+
+  <!-- checkmark badge -->
+  <circle cx="742" cy="740" r="170" fill="#0E1526"/>
+  <circle cx="742" cy="740" r="146" fill="url(#green)" stroke="#0E1526" stroke-width="6"/>
+  <path d="M668 742 L722 796 L822 684" fill="none" stroke="#0E1526" stroke-width="58" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M668 742 L722 796 L822 684" fill="none" stroke="#FFFFFF" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

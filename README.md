@@ -3,7 +3,7 @@
 A small Unity checklist/timer for Blue Prince Explorer% runs. Designed to be a small windowed area during recording.
 
 ## Setup
-1. Copy `Assets/` into a Unity project (2021.3+, uGUI package). The Editor script applies windowed / resizable / 340x580 / run-in-background once; re-apply from the menu *BP Checklist > Apply window settings*.
+1. Copy `Assets/` into a Unity project (2021.3+, uGUI package). The Editor script applies windowed / resizable / 340x580 / run-in-background and the app icon once; re-apply from the menu *BP Checklist > Apply window settings* (or *Apply app icon* for just the icon). The icon is `Assets/Icons/AppIcon.png` (1024 px), drawn from `tools/icon/AppIcon.svg`; to change it, edit the SVG and re-render it, e.g. `rsvg-convert -w 1024 -h 1024 tools/icon/AppIcon.svg -o Assets/Icons/AppIcon.png`.
 2. Open `Assets/Scenes/Checklist.unity` and press Play. (Any scene works: if it has no `ChecklistApp`, `ChecklistBootstrap` creates one.)
 
 ## Upgrading from an older copy
