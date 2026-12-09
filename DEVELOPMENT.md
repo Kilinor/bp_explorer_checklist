@@ -19,7 +19,7 @@ Unity -batchmode -quit -projectPath . -buildWindows64Player <out>/windows/bp_exp
 Unity -batchmode -quit -projectPath . -buildLinux64Player <out>/linux/bp_explorer_checklist.x86_64 -logFile linux.log
 ```
 
-3. Zip the Windows folder and `tar.gz` the Linux folder (the tar keeps the executable bit), leaving out any `*_DoNotShip` folder, and attach both to a GitHub release tagged `v<version>`.
+3. Zip the Windows folder and `tar.gz` the Linux folder (the tar keeps the executable bit), leaving out any `*_DoNotShip` folder, and attach both to a GitHub release tagged `v<version>` and set as the latest release. Move the `latest` tag to the same commit.
 
 ## Input
 Keyboard shortcuts work with either input backend. To move off the legacy Input Manager: install the *Input System* package, then Edit > Project Settings > Player > Other Settings > Active Input Handling = *Input System Package (New)*.

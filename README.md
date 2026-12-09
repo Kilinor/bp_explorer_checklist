@@ -98,3 +98,5 @@ See [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Credits
 Save-reading approach based on AudioPixie's BPExplorerTracker and BAC0WL's explorer-tracker-addon.
+
+Timer autostart method: thanks to LiveSplit, wRadion and Yascob99.

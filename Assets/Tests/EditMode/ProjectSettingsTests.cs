@@ -1,5 +1,6 @@
 using System.IO;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 
 namespace BPChecklist.Tests
@@ -30,7 +31,15 @@ namespace BPChecklist.Tests
         [Test]
         public void A_Clean_Checkout_Builds_The_Checklist_Scene()
         {
-            StringAssert.Contains("path: Assets/Scenes/Checklist.unity", Settings("EditorBuildSettings.asset"));
+            StringAssert.IsMatch(@"enabled: 1\s+path: Assets/Scenes/Checklist\.unity", Settings("EditorBuildSettings.asset"));
+        }
+
+        [Test]
+        public void A_Clean_Checkout_Builds_With_The_App_Icon()
+        {
+            const string path = "Assets/Icons/AppIcon.png";
+            Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<Texture2D>(path), "the icon must import as a 2D texture");
+            StringAssert.Contains("guid: " + AssetDatabase.AssetPathToGUID(path), Settings("ProjectSettings.asset"));
         }
     }
 }
