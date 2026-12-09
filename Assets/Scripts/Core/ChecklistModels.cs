@@ -191,7 +191,7 @@ namespace BPChecklist
         /// </summary>
         public bool MineCartMoved(string raw)
         {
-            bool moved = mineCart != null && mineCart != raw;
+            bool moved = !string.IsNullOrEmpty(mineCart) && mineCart != raw; // JsonUtility saves a missing text as ""
             mineCart = raw;
             return moved;
         }

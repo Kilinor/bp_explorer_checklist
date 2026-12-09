@@ -69,6 +69,20 @@ namespace BPChecklist.Tests
             Assert.AreEqual("0.3325113", progress.mineCart);
         }
 
+        // progress.json written by the app holds "mineCart":"" until a number has been seen
+        [Test]
+        public void Progress_Saved_And_Reloaded_Without_A_Number_Keeps_A_Tick()
+        {
+            Launch(new ProgressData());
+            Relaunch();
+            state.done = true;
+
+            ReadSave("0.3325113");
+
+            Assert.IsTrue(state.done);
+            Assert.AreEqual("0.3325113", progress.mineCart);
+        }
+
         [Test]
         public void A_Number_Rising_Past_The_Limit_Ticks()
         {

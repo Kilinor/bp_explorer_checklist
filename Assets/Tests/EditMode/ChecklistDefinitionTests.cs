@@ -67,5 +67,15 @@ namespace BPChecklist.Tests
             Assert.IsNull(progress.mineCart);
             Assert.IsFalse(progress.MineCartMoved("0"));
         }
+
+        // JsonUtility writes a text that was never set as "", so progress.json saved with no number reads back as ""
+        [Test]
+        public void Progress_Saved_And_Reloaded_Without_A_Number_Has_None_To_Compare()
+        {
+            var progress = JsonUtility.FromJson<ProgressData>(JsonUtility.ToJson(new ProgressData()));
+
+            Assert.IsFalse(progress.MineCartMoved("0.3325113"));
+            Assert.AreEqual("0.3325113", progress.mineCart);
+        }
     }
 }
