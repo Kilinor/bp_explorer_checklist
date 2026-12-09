@@ -23,6 +23,12 @@ namespace BPChecklist
         /// <summary>Sections Jr Explorer leaves out (titles; "Unlocks" holds the Floorplans and the Studio additions).</summary>
         static readonly string[] JrHiddenSections = { "Unlocks", "Studio additions", "Floorplans" };
 
+        /// <summary>The id of the Finish row "Stop timer" (the row the stop watcher ticks).</summary>
+        public const string StopItemId = "fin_stop";
+
+        /// <summary>The note on the Stop timer row in Jr Explorer, where nothing stops the run by itself.</summary>
+        public const string JrStopNote = "Jr Explorer is finished by hand: tick this yourself when the run is done";
+
         public const string Glitchless = "Glitchless";
         public const string Nmg = "NMG";
         public const string DefaultSub = Glitchless;
@@ -73,16 +79,45 @@ namespace BPChecklist
         }
 
         /// <summary>
-        /// The checklist as this category shows it: the same sections and items, less the hidden sections. The
-        /// definition itself is not changed, so choosing Explorer% again brings them back.
+        /// The checklist as this category shows it: the same sections and items, less the hidden sections, and the
+        /// Stop timer row with its Jr Explorer note. The definition itself is not changed, so choosing Explorer%
+        /// again brings them back.
         /// </summary>
         public static ChecklistDefinition VisibleSections(ChecklistDefinition def, string category)
         {
             var view = new ChecklistDefinition { title = def.title };
             view.sections = new List<ChecklistSection>();
             foreach (var sec in def.sections)
-                if (sec == null || !HidesSection(category, sec.title)) view.sections.Add(sec);
+            {
+                if (sec != null && HidesSection(category, sec.title)) continue;
+                view.sections.Add(sec == null ? null : WithStopNote(sec, category));
+            }
             return view;
+        }
+
+        /// <summary>The section as is, or in Jr Explorer a copy whose Stop timer row says it is finished by hand.</summary>
+        static ChecklistSection WithStopNote(ChecklistSection sec, string category)
+        {
+            if (!IsJrExplorer(category) || sec.items == null) return sec;
+            ChecklistSection copy = null;
+            for (int i = 0; i < sec.items.Count; i++)
+            {
+                var item = sec.items[i];
+                if (item == null || item.id != StopItemId) continue;
+                if (copy == null)
+                    copy = new ChecklistSection
+                    {
+                        title = sec.title,
+                        collapseOnStart = sec.collapseOnStart,
+                        items = new List<ChecklistItem>(sec.items)
+                    };
+                copy.items[i] = new ChecklistItem
+                {
+                    id = item.id, text = item.text, note = JrStopNote, group = item.group,
+                    count = item.count, trigger = item.trigger
+                };
+            }
+            return copy ?? sec;
         }
 
         /// <summary>A saved value that is missing, empty or not one of the choices means the default.</summary>

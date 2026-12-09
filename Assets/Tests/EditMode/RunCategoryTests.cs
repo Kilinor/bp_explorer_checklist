@@ -357,6 +357,52 @@ namespace BPChecklist.Tests
                 }
         }
 
+        static ChecklistItem StopRow(ChecklistDefinition def)
+        {
+            foreach (var sec in def.sections)
+                foreach (var item in sec.items)
+                    if (item.id == "fin_stop") return item;
+            return null;
+        }
+
+        [Test]
+        public void Jr_Explorer_Stop_Timer_Note_Says_To_Finish_By_Hand()
+        {
+            var def = DefaultChecklist();
+            var original = StopRow(def).note;
+            StringAssert.Contains("Stops itself", original);                              // the Explorer% note, as it was
+
+            var note = StopRow(RunCategory.VisibleSections(def, "Jr Explorer")).note;
+
+            StringAssert.DoesNotContain("Stops itself", note);
+            StringAssert.Contains("by hand", note);
+            StringAssert.Contains("tick", note);
+        }
+
+        [Test]
+        public void Explorer_Percent_Keeps_The_Stop_Timer_Note_And_The_Definition_Is_Not_Changed()
+        {
+            var def = DefaultChecklist();
+            var original = StopRow(def).note;
+
+            Assert.AreEqual(original, StopRow(RunCategory.VisibleSections(def, "Explorer%")).note);
+            RunCategory.VisibleSections(def, "Jr Explorer");
+            Assert.AreEqual(original, StopRow(def).note);                                 // the row itself was not edited
+            Assert.AreEqual(original, StopRow(RunCategory.VisibleSections(def, "Explorer%")).note);
+        }
+
+        [Test]
+        public void Jr_Explorer_Stop_Timer_Row_Keeps_Everything_But_The_Note()
+        {
+            var def = DefaultChecklist();
+            var before = StopRow(def);
+            var after = StopRow(RunCategory.VisibleSections(def, "Jr Explorer"));
+
+            Assert.AreEqual(before.id, after.id);
+            Assert.AreEqual(before.text, after.text);
+            Assert.AreEqual(before.trigger, after.trigger);
+        }
+
         [Test]
         public void Explorer_Percent_And_Switching_Back_Show_Every_Section()
         {

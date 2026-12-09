@@ -515,7 +515,7 @@ namespace BPChecklist
 
         // ------------------------------------------------------------------ items, sections
 
-        const string StopItemId = "fin_stop";
+        const string StopItemId = RunCategory.StopItemId;
 
         void OnToggled(string id, bool value)
         {

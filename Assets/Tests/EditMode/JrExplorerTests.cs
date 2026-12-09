@@ -89,6 +89,32 @@ namespace BPChecklist.Tests
             Assert.IsTrue(HasRow("fin_stop"));
         }
 
+        [Test]
+        public void Explorer_Percent_Stop_Timer_Note_Says_It_Stops_Itself()
+        {
+            ShowChecklist();
+
+            StringAssert.Contains("Stops itself", StopNote());
+        }
+
+        [Test]
+        public void Jr_Explorer_Stop_Timer_Note_Does_Not_Say_It_Stops_Itself()
+        {
+            settings.runCategory = "Jr Explorer";
+            ShowChecklist();
+
+            StringAssert.DoesNotContain("Stops itself", StopNote());
+            StringAssert.Contains("by hand", StopNote());
+        }
+
+        string StopNote()
+        {
+            foreach (var sec in ((ChecklistDefinition)Get("def")).sections)
+                foreach (var item in sec.items)
+                    if (item.id == "fin_stop") return item.note;
+            return null;
+        }
+
         // ---- the stop watcher
 
         bool ReadArmed()
