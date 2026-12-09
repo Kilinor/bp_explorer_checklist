@@ -31,67 +31,41 @@ namespace BPChecklist.Tests
             Assert.IsFalse(Usable(@"{""title"":""t"",""sections"":[{""title"":""s"",""itmes"":[{""id"":""a""}]}]}"));
         }
 
-        // #118: the save never takes a tick back, so a tick the loose cart rule made is cleaned up once
+        // #118: "Cart pulled" follows the MineCart number only when it changes
         [Test]
-        public void A_Tick_The_Rule_Does_Not_Give_Is_Taken_Off_Once()
+        public void The_First_Number_Seen_Is_Not_A_Change()
         {
             var progress = new ProgressData();
-            var box = new ItemState { id = "req_tomb_cart", done = true, time = 120f };
 
-            Assert.IsTrue(progress.UntickOnce("fix", box, true, false));
-
-            Assert.IsFalse(box.done);
-            Assert.AreEqual(0f, box.time);
-            CollectionAssert.Contains(progress.retired, "fix");
-            CollectionAssert.DoesNotContain(progress.unticked, "req_tomb_cart"); // the save may tick it again
+            Assert.IsFalse(progress.MineCartMoved("0.5561134"));
+            Assert.AreEqual("0.5561134", progress.mineCart);
         }
 
         [Test]
-        public void A_Tick_The_Rule_Gives_Is_Kept_With_Its_Time()
+        public void The_Same_Number_Is_Not_A_Change()
         {
-            var progress = new ProgressData();
-            var box = new ItemState { id = "req_tomb_cart", done = true, time = 120f };
+            var progress = new ProgressData { mineCart = "0.5561134" };
 
-            Assert.IsTrue(progress.UntickOnce("fix", box, true, true));
-
-            Assert.IsTrue(box.done);
-            Assert.AreEqual(120f, box.time);
+            Assert.IsFalse(progress.MineCartMoved("0.5561134"));
         }
 
         [Test]
-        public void The_Clean_Up_Waits_Until_The_Save_Can_Answer()
+        public void A_Different_Number_Is_A_Change_And_Is_Remembered()
         {
-            var progress = new ProgressData();
-            var box = new ItemState { id = "req_tomb_cart", done = true };
+            var progress = new ProgressData { mineCart = "0.3325113" };
 
-            Assert.IsFalse(progress.UntickOnce("fix", box, false, false));
-
-            Assert.IsTrue(box.done);
-            CollectionAssert.IsEmpty(progress.retired);
+            Assert.IsTrue(progress.MineCartMoved("0.5561134"));
+            Assert.IsFalse(progress.MineCartMoved("0.5561134"));
+            Assert.AreEqual("0.5561134", progress.mineCart);
         }
 
         [Test]
-        public void The_Clean_Up_Does_Not_Run_Twice()
+        public void Progress_Saved_Before_The_Number_Was_Kept_Has_None()
         {
-            var progress = new ProgressData();
-            var box = new ItemState { id = "req_tomb_cart", done = false };
-            progress.UntickOnce("fix", box, true, false);
-            box.done = true; // ticked by hand afterwards
+            var progress = JsonUtility.FromJson<ProgressData>(@"{""elapsed"":0,""collapsed"":[]}");
 
-            Assert.IsFalse(progress.UntickOnce("fix", box, true, false));
-
-            Assert.IsTrue(box.done);
-        }
-
-        [Test]
-        public void An_Unticked_Box_Only_Records_That_The_Clean_Up_Ran()
-        {
-            var progress = new ProgressData { retired = null };
-
-            Assert.IsTrue(progress.UntickOnce("fix", new ItemState { id = "a" }, true, false));
-            Assert.IsTrue(progress.UntickOnce("other", null, true, false));
-
-            CollectionAssert.AreEqual(new[] { "fix", "other" }, progress.retired);
+            Assert.IsNull(progress.mineCart);
+            Assert.IsFalse(progress.MineCartMoved("0"));
         }
     }
 }

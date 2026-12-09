@@ -183,26 +183,17 @@ namespace BPChecklist
         public List<ItemState> items = new List<ItemState>();
         public List<string> collapsed = new List<string>(); // titles of collapsed sections
         public List<string> unticked = new List<string>();  // ids unticked by hand: the game save must not tick them again
-        public List<string> retired = new List<string>();   // one-off clean-ups of ticks an old rule made, already done
+        public string mineCart;                             // the last MineCart value the save held: "Cart pulled" follows its rule only when this changes
 
         /// <summary>
-        /// One-off clean-up for a rule that was too loose (#118): the first time the save can answer it, a finished box
-        /// whose rule does not hold is taken off, without blocking the save from ticking it later. The save never takes
-        /// a tick back by itself, and a tick made by the old rule looks like one made by hand, so this runs once per
-        /// `fixId`. Returns true when `retired` or the box changed (the progress needs saving).
+        /// Notes the number the save holds now. True only when it differs from the one seen last: the first number ever
+        /// seen is not a change, so a box ticked before this was kept is left as it stands.
         /// </summary>
-        public bool UntickOnce(string fixId, ItemState state, bool saveAnswers, bool ruleHolds)
+        public bool MineCartMoved(string raw)
         {
-            if (!saveAnswers) return false;
-            if (retired == null) retired = new List<string>();
-            if (retired.Contains(fixId)) return false;
-            retired.Add(fixId);
-            if (state != null && state.done && !ruleHolds)
-            {
-                state.done = false;
-                state.time = 0f;
-            }
-            return true;
+            bool moved = mineCart != null && mineCart != raw;
+            mineCart = raw;
+            return moved;
         }
 
         /// <summary>
