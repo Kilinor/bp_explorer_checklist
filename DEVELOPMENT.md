@@ -5,7 +5,7 @@ For using the app, see [README.md](README.md).
 ## Setup
 Open the repository folder in Unity 6000.3.29f1 (the version in `ProjectSettings/ProjectVersion.txt`), open `Assets/Scenes/Checklist.unity` and press Play. (Any scene works: if it has no `ChecklistApp`, `ChecklistBootstrap` creates one.)
 
-To use the scripts in a project of your own instead, copy `Assets/` into it (2021.3+, uGUI package). The Editor script applies windowed / resizable / 340x580 / run-in-background once; re-apply from the menu *BP Checklist > Apply window settings*.
+To use the scripts in a project of your own instead, copy `Assets/` into it (2021.3+, uGUI package). The Editor script applies windowed / resizable / 340x580 / run-in-background and the app icon once; re-apply from the menu *BP Checklist > Apply window settings* (or *Apply app icon* for just the icon). The icon is `Assets/Icons/AppIcon.png` (1024 px), drawn from `tools/icon/AppIcon.svg`; to change it, edit the SVG and re-render it, e.g. `rsvg-convert -w 1024 -h 1024 tools/icon/AppIcon.svg -o Assets/Icons/AppIcon.png`.
 
 ### Upgrading from an older copy
 Copy the new `Assets/` over your project, then run `sh cleanup_stale_files.sh` from the repo root. Some scripts moved into `Assets/Scripts/Core/` (and two were removed); the old copies must be deleted or Unity reports duplicate types (CS0436) and missing members (CS1061).
