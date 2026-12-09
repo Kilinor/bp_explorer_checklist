@@ -138,9 +138,9 @@ namespace BPChecklist
         {
             Application.runInBackground = true; // keep timing while the game has focus
             InitWindow();
-            LoadPb();
             src = gameObject.AddComponent<SpeedrunComClient>();
             src.Updated += UpdateTimerText;
+            LoadPb(); // after src: the best run kept depends on the sub-category chosen in its settings
             LoadData();
             compact = PlayerPrefs.GetInt(CompactPref, 1) == 1; // small stream layout by default
             BuildUI();
@@ -825,7 +825,8 @@ namespace BPChecklist
 
         // ---- personal best (RTA at the Explorer Trophy)
 
-        string PbPath { get { return System.IO.Path.Combine(Application.persistentDataPath, "pb.json"); } }
+        // one file per Explorer% sub-category, so an NMG run never touches the Glitchless best and vice versa
+        string PbPath { get { return System.IO.Path.Combine(Application.persistentDataPath, RunCategory.PbFileName(src.Settings.subCategory)); } }
 
         void LoadPb()
         {

@@ -229,7 +229,7 @@ namespace BPChecklist.Tests
             {
                 forGame = "Blue Prince",
                 forCategory = "Explorer%",
-                forSubcategories = "Version=1.0",
+                forSubcategories = "Ruleset=Glitchless|Version=1.0", // the ruleset comes first, then the settings file's own
                 forUser = "Me",
                 gameId = "g",
                 categoryId = "c",

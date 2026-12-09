@@ -114,6 +114,7 @@ namespace BPChecklist
 
             BuildSaveCard(body);
             BuildTimerCard(body);
+            BuildCategoryCard(body);
             BuildSpeedrunComCard(body);
             BuildWatcherCard(body, "Stop watcher", "Stop when the trophy vanishes from the table (seen via the award title, back-dated)", "Auto stop", stopWatcher);
             BuildDangerCard(body);
@@ -215,10 +216,57 @@ namespace BPChecklist
             NewButton(card, "Search game memory again", ButtonColor, () => igt.Rescan(), 12);
         }
 
+        // the Explorer% sub-category: which speedrun.com board is looked up and which best run is kept
+        void BuildCategoryCard(Transform body)
+        {
+            var card = NewCard(body, "Category");
+            NewText("CategoryName", card, CategoryText(), 13, TextAnchor.MiddleLeft, TextColor);
+
+            var seg = NewRect("SubCategories", card);
+            Fill(seg, BoxColor, 7f);
+            var segLe = seg.gameObject.AddComponent<LayoutElement>();
+            segLe.minHeight = segLe.preferredHeight = 32;
+            var segHlg = seg.gameObject.AddComponent<HorizontalLayoutGroup>();
+            segHlg.padding = new RectOffset(3, 3, 3, 3);
+            segHlg.spacing = 3;
+            segHlg.childControlWidth = segHlg.childControlHeight = true;
+            segHlg.childForceExpandWidth = segHlg.childForceExpandHeight = true;
+            foreach (string name in RunCategory.SubCategories)
+            {
+                string sub = name;
+                bool selected = sub == src.Settings.subCategory;
+                var b = NewButton(seg, sub, selected ? AccentFillColor : BoxColor, () => ChooseSubCategory(sub), 12);
+                b.layout.minHeight = 26f;
+                b.label.color = selected ? TextColor : MutedColor;
+            }
+
+            NewText("CategoryNote", card, CategoryCanChange
+                    ? "NMG and Glitchless keep separate best runs."
+                    : "A run has started: Reset to change the category.", 11, TextAnchor.UpperLeft, MutedColor);
+        }
+
+        string CategoryText() { return src.Settings.category + " (" + src.Settings.subCategory + ")"; }
+
+        bool CategoryCanChange
+        {
+            get { return RunCategory.CanChange(running, progress.finished, Mathf.Max(progress.elapsed, (float)progress.rta)); }
+        }
+
+        void ChooseSubCategory(string sub)
+        {
+            sub = RunCategory.NormalizeSub(sub);
+            if (sub == src.Settings.subCategory || !CategoryCanChange) return;
+            src.SetSubCategory(sub);
+            LoadPb(); // the best run of that sub-category
+            UpdateTimerText();
+            CloseSettings();
+            OpenSettings(); // redraw so the selection updates
+        }
+
         void BuildSpeedrunComCard(Transform body)
         {
             var card = NewCard(body, "speedrun.com");
-            NewText("SrcNote", card, "World record and your PB for " + src.Settings.category + ". The header shows your "
+            NewText("SrcNote", card, "World record and your PB for " + CategoryText() + ". The header shows your "
                     + "speedrun.com PB, or a faster run finished in this app.", 11, TextAnchor.UpperLeft, MutedColor);
             srcSwitch = NewSwitch(card, "Look up WR and PB", src.Settings.enabled, () =>
             {
@@ -466,7 +514,8 @@ namespace BPChecklist
 
         string ClearPbLabel()
         {
-            return pb != null ? "Clear this app's best run (" + FormatTime((float)pb.rta, false) + ")" : "Clear this app's best run (none yet)";
+            string what = "this app's best " + src.Settings.subCategory + " run";
+            return pb != null ? "Clear " + what + " (" + FormatTime((float)pb.rta, false) + ")" : "Clear " + what + " (none yet)";
         }
 
         void OnClearPbClicked()

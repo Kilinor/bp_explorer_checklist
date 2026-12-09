@@ -1,0 +1,221 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace BPChecklist.Tests
+{
+    // The Explorer% sub-category (#121): Glitchless (the default) or NMG.
+    public class RunCategoryTests
+    {
+        // the Explorer% board's variables on speedrun.com (trimmed): "Ruleset", default Glitchless
+        const string Variables = @"{""data"":[
+            {""id"":""gnxq2d68"",""name"":""Day"",""is-subcategory"":false,""scope"":{""type"":""full-game""},
+             ""values"":{""values"":{""lmozvwy1"":{""label"":""01""}},""default"":""lmozvwy1""}},
+            {""id"":""ql6m3z78"",""name"":""Ruleset"",""is-subcategory"":true,""scope"":{""type"":""global""},
+             ""values"":{""values"":{""10vy8kol"":{""label"":""NMG""},""qj7ork7q"":{""label"":""Glitchless""}},""default"":""qj7ork7q""}}]}";
+
+        // ---- the setting
+
+        [Test]
+        public void Glitchless_Is_The_Default()
+        {
+            Assert.AreEqual("Glitchless", RunCategory.DefaultSub);
+            Assert.AreEqual("Glitchless", new SrcSettings().subCategory);
+        }
+
+        [TestCase("NMG", "NMG")]
+        [TestCase("nmg", "NMG")]
+        [TestCase(" Nmg ", "NMG")]
+        [TestCase("Glitchless", "Glitchless")]
+        [TestCase("glitchless", "Glitchless")]
+        [TestCase("", "Glitchless")]
+        [TestCase(null, "Glitchless")]
+        [TestCase("Glitched", "Glitchless")]
+        public void A_Saved_Value_Is_Normalised(string saved, string expected)
+        {
+            Assert.AreEqual(expected, RunCategory.NormalizeSub(saved));
+        }
+
+        [Test]
+        public void The_Choice_Round_Trips_Through_The_Settings_File()
+        {
+            var nmg = JsonUtility.FromJson<SrcSettings>(JsonUtility.ToJson(new SrcSettings { subCategory = RunCategory.Nmg }));
+            Assert.AreEqual("NMG", nmg.subCategory);
+
+            var glitchless = JsonUtility.FromJson<SrcSettings>(JsonUtility.ToJson(new SrcSettings()));
+            Assert.AreEqual("Glitchless", glitchless.subCategory);
+        }
+
+        [Test]
+        public void A_Settings_File_Without_The_Choice_Gets_The_Default()
+        {
+            var old = JsonUtility.FromJson<SrcSettings>(@"{""enabled"":true,""user"":""Me"",""game"":""Blue Prince"",""category"":""Explorer%""}");
+            Assert.AreEqual("Glitchless", RunCategory.NormalizeSub(old.subCategory));
+            Assert.AreEqual("Me", old.user);
+        }
+
+        [Test]
+        public void An_Empty_Or_Unknown_Saved_Choice_Means_The_Default()
+        {
+            var empty = JsonUtility.FromJson<SrcSettings>(@"{""subCategory"":""""}");
+            var unknown = JsonUtility.FromJson<SrcSettings>(@"{""subCategory"":""Speedy""}");
+            Assert.AreEqual("Glitchless", RunCategory.NormalizeSub(empty.subCategory));
+            Assert.AreEqual("Glitchless", RunCategory.NormalizeSub(unknown.subCategory));
+        }
+
+        // ---- the speedrun.com lookup
+
+        [Test]
+        public void The_Lookup_Uses_The_Ruleset_Leaderboard_That_Was_Chosen()
+        {
+            string text;
+            var glitchless = SpeedrunCom.PickSubcategories(Variables, new SrcSettings().EffectiveSubcategories(), out text);
+            Assert.AreEqual("&var-ql6m3z78=qj7ork7q", SpeedrunCom.VarQuery(glitchless));
+            Assert.AreEqual("Glitchless", text);
+
+            var nmg = SpeedrunCom.PickSubcategories(Variables, new SrcSettings { subCategory = "NMG" }.EffectiveSubcategories(), out text);
+            Assert.AreEqual("&var-ql6m3z78=10vy8kol", SpeedrunCom.VarQuery(nmg));
+            Assert.AreEqual("NMG", text);
+        }
+
+        [TestCase("NMG", "10vy8kol")]
+        [TestCase("Glitchless", "qj7ork7q")]
+        public void Each_Option_Builds_The_Right_World_Record_Url(string sub, string valueId)
+        {
+            string text;
+            var chosen = SpeedrunCom.PickSubcategories(Variables, new SrcSettings { subCategory = sub }.EffectiveSubcategories(), out text);
+
+            Assert.AreEqual("https://www.speedrun.com/api/v1/leaderboards/369w253d/category/7kjj6p3k?top=1&embed=players&var-ql6m3z78=" + valueId,
+                            SpeedrunCom.LeaderboardUrl("369w253d", "7kjj6p3k", SpeedrunCom.VarQuery(chosen)));
+        }
+
+        // the user's runs on the Explorer% category: one per ruleset
+        const string Pbs = @"{""data"":[
+            {""place"":7,""run"":{""category"":""7kjj6p3k"",""level"":null,""values"":{""ql6m3z78"":""qj7ork7q""},""times"":{""primary_t"":5000},""weblink"":""glitchless""}},
+            {""place"":2,""run"":{""category"":""7kjj6p3k"",""level"":null,""values"":{""ql6m3z78"":""10vy8kol""},""times"":{""primary_t"":4000},""weblink"":""nmg""}}]}";
+
+        [TestCase("NMG", 4000.0, 2, "nmg")]
+        [TestCase("Glitchless", 5000.0, 7, "glitchless")]
+        public void Each_Option_Reads_The_Personal_Best_Of_Its_Own_Leaderboard(string sub, double seconds, int place, string link)
+        {
+            string text;
+            var chosen = SpeedrunCom.PickSubcategories(Variables, new SrcSettings { subCategory = sub }.EffectiveSubcategories(), out text);
+
+            double t; int p; string l;
+            Assert.IsTrue(SpeedrunCom.ParsePersonalBest(Pbs, "7kjj6p3k", chosen, out t, out p, out l));
+            Assert.AreEqual(seconds, t);
+            Assert.AreEqual(place, p);
+            Assert.AreEqual(link, l);
+        }
+
+        [Test]
+        public void The_Chosen_Ruleset_Goes_First_And_Replaces_One_Written_In_The_Settings_File()
+        {
+            var settings = new SrcSettings { subCategory = "NMG" };
+            settings.subcategories.Add("ruleset = Glitchless");
+            settings.subcategories.Add("Version=1.0");
+
+            CollectionAssert.AreEqual(new[] { "Ruleset=NMG", "Version=1.0" }, settings.EffectiveSubcategories());
+            CollectionAssert.AreEqual(new[] { "ruleset = Glitchless", "Version=1.0" }, settings.subcategories); // the file's own list is not changed
+        }
+
+        static SrcResult CachedFor(SrcSettings settings)
+        {
+            return new SrcResult
+            {
+                forGame = settings.game,
+                forCategory = settings.category,
+                forSubcategories = SpeedrunCom.SubcategoriesKey(settings.EffectiveSubcategories()),
+                gameId = "g", categoryId = "c", varQuery = "&var-ql6m3z78=qj7ork7q",
+                wr = 5599, wrPlayer = "A", pb = 6000, pbPlace = 4, fetched = "2026-12-09 10:00", exactMatch = true
+            };
+        }
+
+        [Test]
+        public void Switching_Sub_Category_Drops_The_Other_Boards_Times()
+        {
+            var cached = CachedFor(new SrcSettings());                      // looked up as Glitchless
+            SpeedrunCom.DropOtherBoard(cached, new SrcSettings { subCategory = "NMG" });
+
+            Assert.IsNull(cached.gameId);
+            Assert.AreEqual(0.0, cached.wr);
+            Assert.AreEqual(0.0, cached.pb);
+            Assert.AreEqual("", cached.fetched);
+        }
+
+        [Test]
+        public void The_Same_Sub_Category_Keeps_Its_Cache()
+        {
+            var nmg = new SrcSettings { subCategory = "NMG" };
+            var cached = CachedFor(nmg);
+            SpeedrunCom.DropOtherBoard(cached, nmg);
+
+            Assert.AreEqual("g", cached.gameId);
+            Assert.AreEqual(5599.0, cached.wr);
+            Assert.AreEqual(6000.0, cached.pb);
+        }
+
+        // ---- the best run, kept per sub-category
+
+        [Test]
+        public void Each_Sub_Category_Has_Its_Own_Pb_File()
+        {
+            Assert.AreEqual("pb.json", RunCategory.PbFileName("Glitchless"));   // pb.json from before sub-categories stays the default's
+            Assert.AreEqual("pb_nmg.json", RunCategory.PbFileName("NMG"));
+            Assert.AreEqual("pb.json", RunCategory.PbFileName(null));
+            Assert.AreEqual("pb.json", RunCategory.PbFileName("unknown"));
+        }
+
+        [Test]
+        public void An_Nmg_Run_Never_Updates_The_Glitchless_Best_And_Vice_Versa()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "bp_cat_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                PbFile Open(string sub)
+                {
+                    var file = new PbFile(Path.Combine(dir, RunCategory.PbFileName(sub)),
+                        t => t.Length == 0 ? null : new PersonalBest { rta = double.Parse(t, CultureInfo.InvariantCulture) },
+                        b => b.rta.ToString(CultureInfo.InvariantCulture));
+                    file.Load();
+                    return file;
+                }
+
+                var glitchless = Open("Glitchless");
+                Assert.IsTrue(glitchless.Record(new PersonalBest { rta = 5000 }));
+
+                var nmg = Open("NMG");
+                Assert.IsNull(nmg.Best);                                          // Glitchless' 5000 is not its best
+                Assert.IsTrue(nmg.Record(new PersonalBest { rta = 6000 }));       // slower than Glitchless, still its first
+                Assert.IsTrue(nmg.Record(new PersonalBest { rta = 4000 }));       // faster than Glitchless' best
+
+                Assert.AreEqual(5000.0, Open("Glitchless").Best.rta);             // untouched by the NMG runs
+                Assert.AreEqual(4000.0, Open("NMG").Best.rta);
+
+                Assert.IsTrue(Open("Glitchless").Record(new PersonalBest { rta = 4500 }));          // beats 5000 here
+                Assert.AreEqual(4500.0, Open("Glitchless").Best.rta);
+                Assert.AreEqual(4000.0, Open("NMG").Best.rta);
+
+                Open("NMG").Clear();                                              // clearing one leaves the other
+                Assert.IsNull(Open("NMG").Best);
+                Assert.AreEqual(4500.0, Open("Glitchless").Best.rta);
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        // ---- when it can be changed
+
+        [Test]
+        public void The_Category_Can_Be_Changed_Only_Before_A_Run_Has_Started()
+        {
+            Assert.IsTrue(RunCategory.CanChange(false, false, 0f));      // fresh, or after a Reset
+            Assert.IsFalse(RunCategory.CanChange(true, false, 120f));    // running
+            Assert.IsFalse(RunCategory.CanChange(false, false, 120f));   // paused
+            Assert.IsFalse(RunCategory.CanChange(false, true, 5000f));   // finished: Reset first
+        }
+    }
+}

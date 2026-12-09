@@ -15,7 +15,11 @@ namespace BPChecklist
         // subcategory choices as "Variable=Value" (e.g. "Version=1.0"); any subcategory not listed uses the
         // leaderboard's default, as the site does
         public List<string> subcategories = new List<string>();
+        public string subCategory = RunCategory.DefaultSub; // Explorer% ruleset: "Glitchless" or "NMG", chosen in Settings
         public float refreshMinutes = 30f;
+
+        /// <summary>The subcategory choices a lookup uses: the chosen ruleset, then the others listed above.</summary>
+        public List<string> EffectiveSubcategories() { return RunCategory.WithRuleset(subcategories, subCategory); }
     }
 
     /// <summary>The last lookup, kept in speedrun_com_cache.json so the header has numbers offline.</summary>
@@ -259,7 +263,7 @@ namespace BPChecklist
         {
             if (string.Equals(cached.forGame, settings.game, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(cached.forCategory, settings.category, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(cached.forSubcategories, SubcategoriesKey(settings.subcategories), StringComparison.OrdinalIgnoreCase))
+                && string.Equals(cached.forSubcategories, SubcategoriesKey(settings.EffectiveSubcategories()), StringComparison.OrdinalIgnoreCase))
                 return;
             cached.gameId = null; cached.categoryId = null; cached.categoryName = null;
             cached.varQuery = ""; cached.subcategoryText = "";
