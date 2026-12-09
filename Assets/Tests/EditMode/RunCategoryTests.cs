@@ -126,8 +126,8 @@ namespace BPChecklist.Tests
         {
             return new SrcResult
             {
-                forGame = settings.game,
-                forCategory = settings.category,
+                forGame = settings.EffectiveGame(),
+                forCategory = settings.EffectiveCategory(),
                 forSubcategories = SpeedrunCom.SubcategoriesKey(settings.EffectiveSubcategories()),
                 gameId = "g",
                 categoryId = "c",
@@ -223,6 +223,178 @@ namespace BPChecklist.Tests
             Assert.IsFalse(RunCategory.CanChange(true, false, 120f));    // running
             Assert.IsFalse(RunCategory.CanChange(false, false, 120f));   // paused
             Assert.IsFalse(RunCategory.CanChange(false, true, 5000f));   // finished: Reset first
+        }
+
+        // ---- Jr Explorer (#122)
+
+        static ChecklistDefinition DefaultChecklist()
+        {
+            return JsonUtility.FromJson<ChecklistDefinition>(File.ReadAllText(Path.Combine(Application.dataPath, "Resources/default_checklist.json")));
+        }
+
+        static List<string> Titles(ChecklistDefinition def)
+        {
+            var titles = new List<string>();
+            foreach (var sec in def.sections) titles.Add(sec.title);
+            return titles;
+        }
+
+        [Test]
+        public void Explorer_Percent_Is_The_Default_Category()
+        {
+            Assert.AreEqual("Explorer%", RunCategory.DefaultCategory);
+            Assert.AreEqual("Explorer%", new SrcSettings().runCategory);
+            CollectionAssert.AreEqual(new[] { "Explorer%", "Jr Explorer" }, RunCategory.Categories);
+        }
+
+        [TestCase("Jr Explorer", "Jr Explorer")]
+        [TestCase("jr explorer", "Jr Explorer")]
+        [TestCase("Jr. Explorer", "Jr Explorer")]
+        [TestCase("Explorer%", "Explorer%")]
+        [TestCase("explorer", "Explorer%")]
+        [TestCase("", "Explorer%")]
+        [TestCase(null, "Explorer%")]
+        [TestCase("Speedy", "Explorer%")]
+        public void A_Saved_Category_Is_Normalised(string saved, string expected)
+        {
+            Assert.AreEqual(expected, RunCategory.NormalizeCategory(saved));
+        }
+
+        [Test]
+        public void The_Category_Round_Trips_Through_The_Settings_File_And_Old_Files_Get_Explorer_Percent()
+        {
+            var jr = JsonUtility.FromJson<SrcSettings>(JsonUtility.ToJson(new SrcSettings { runCategory = RunCategory.JrExplorer }));
+            Assert.AreEqual("Jr Explorer", jr.runCategory);
+
+            var old = JsonUtility.FromJson<SrcSettings>(@"{""enabled"":true,""user"":""Me"",""subCategory"":""NMG""}");
+            Assert.AreEqual("Explorer%", RunCategory.NormalizeCategory(old.runCategory));
+            Assert.AreEqual("NMG", old.subCategory);          // switching away and back keeps the sub-category
+        }
+
+        [Test]
+        public void Switching_Category_Keeps_The_Chosen_Sub_Category()
+        {
+            var settings = new SrcSettings { subCategory = "NMG", runCategory = "Jr Explorer" };
+            settings.runCategory = "Explorer%";
+            Assert.AreEqual("NMG", settings.subCategory);
+            CollectionAssert.AreEqual(new[] { "Ruleset=NMG" }, settings.EffectiveSubcategories());
+        }
+
+        [Test]
+        public void Explorer_Percent_Looks_Up_The_Configured_Board_As_Before()
+        {
+            var settings = new SrcSettings();
+            Assert.AreEqual("Blue Prince", settings.EffectiveGame());
+            Assert.AreEqual("Explorer%", settings.EffectiveCategory());
+            CollectionAssert.AreEqual(new[] { "Ruleset=Glitchless" }, settings.EffectiveSubcategories());
+        }
+
+        [Test]
+        public void Jr_Explorer_Looks_Up_The_Category_Extensions_Game_With_No_Subcategories()
+        {
+            var settings = new SrcSettings { runCategory = "Jr Explorer", subCategory = "NMG" };
+            settings.subcategories.Add("Version=1.0");
+
+            Assert.AreEqual("Blue Prince Category Extensions", settings.EffectiveGame());
+            Assert.AreEqual("Jr Explorer", settings.EffectiveCategory());
+            Assert.IsEmpty(settings.EffectiveSubcategories());
+            Assert.AreEqual("", SpeedrunCom.VarQuery(new Dictionary<string, string>()));
+        }
+
+        [Test]
+        public void Jr_Explorer_Is_Found_On_The_Extensions_Game_By_Name()
+        {
+            const string categories = @"{""data"":[
+                {""id"":""xk9ovgvk"",""name"":""Jr. Explorer"",""type"":""per-game"",""miscellaneous"":false}]}";
+            string name;
+            Assert.AreEqual("xk9ovgvk", SpeedrunCom.PickCategory(categories, new SrcSettings { runCategory = "Jr Explorer" }.EffectiveCategory(), out name));
+            Assert.AreEqual("Jr. Explorer", name);
+
+            Assert.AreEqual("https://www.speedrun.com/api/v1/leaderboards/369yp981/category/xk9ovgvk?top=1&embed=players",
+                            SpeedrunCom.LeaderboardUrl("369yp981", "xk9ovgvk", ""));
+        }
+
+        [Test]
+        public void Switching_Category_Drops_The_Other_Boards_Times()
+        {
+            var cached = CachedFor(new SrcSettings());                                   // looked up as Explorer%
+            SpeedrunCom.DropOtherBoard(cached, new SrcSettings { runCategory = "Jr Explorer" });
+
+            Assert.IsNull(cached.gameId);
+            Assert.AreEqual(0.0, cached.wr);
+            Assert.AreEqual(0.0, cached.pb);
+
+            var jr = new SrcSettings { runCategory = "Jr Explorer" };
+            var cachedJr = CachedFor(jr);
+            SpeedrunCom.DropOtherBoard(cachedJr, jr);                                     // same board: kept
+            Assert.AreEqual("g", cachedJr.gameId);
+            SpeedrunCom.DropOtherBoard(cachedJr, new SrcSettings());                      // and back
+            Assert.IsNull(cachedJr.gameId);
+        }
+
+        [Test]
+        public void Jr_Explorer_Keeps_Its_Own_Best_Run_Whatever_The_Sub_Category()
+        {
+            Assert.AreEqual("pb_jr_explorer.json", RunCategory.PbFileName("Jr Explorer", "Glitchless"));
+            Assert.AreEqual("pb_jr_explorer.json", RunCategory.PbFileName("Jr Explorer", "NMG"));
+            Assert.AreEqual("pb.json", RunCategory.PbFileName("Explorer%", "Glitchless"));
+            Assert.AreEqual("pb_nmg.json", RunCategory.PbFileName("Explorer%", "NMG"));
+            Assert.AreEqual("pb.json", RunCategory.PbFileName(null, null));
+        }
+
+        [Test]
+        public void Jr_Explorer_Hides_Unlocks_With_The_Studio_Additions_And_The_Floorplans()
+        {
+            var def = DefaultChecklist();
+            var jr = RunCategory.VisibleSections(def, "Jr Explorer");
+
+            CollectionAssert.AreEqual(new[] { "Before the run", "Tasks", "Rooms", "Finish" }, Titles(jr));
+            foreach (var sec in jr.sections)
+                foreach (var item in sec.items)
+                {
+                    StringAssert.DoesNotStartWith("fp_", item.id);   // Floorplans
+                    StringAssert.DoesNotStartWith("add_", item.id);  // Studio additions
+                }
+        }
+
+        [Test]
+        public void Explorer_Percent_And_Switching_Back_Show_Every_Section()
+        {
+            var def = DefaultChecklist();
+            var all = Titles(def);
+
+            CollectionAssert.AreEqual(all, Titles(RunCategory.VisibleSections(def, "Explorer%")));
+            RunCategory.VisibleSections(def, "Jr Explorer");
+            CollectionAssert.AreEqual(all, Titles(def));                                  // the definition itself is not cut
+            CollectionAssert.Contains(Titles(RunCategory.VisibleSections(def, "Explorer%")), "Unlocks");
+        }
+
+        [Test]
+        public void Sections_Are_Hidden_By_Title_Whatever_The_Case_Or_Padding()
+        {
+            Assert.IsTrue(RunCategory.HidesSection("Jr Explorer", " unlocks "));
+            Assert.IsTrue(RunCategory.HidesSection("Jr Explorer", "Studio additions"));
+            Assert.IsTrue(RunCategory.HidesSection("Jr Explorer", "Floorplans"));
+            Assert.IsFalse(RunCategory.HidesSection("Jr Explorer", "Tasks"));
+            Assert.IsFalse(RunCategory.HidesSection("Jr Explorer", "Finish"));
+            Assert.IsFalse(RunCategory.HidesSection("Explorer%", "Unlocks"));
+            Assert.IsFalse(RunCategory.HidesSection("Jr Explorer", null));
+        }
+
+        [Test]
+        public void The_Stop_Watcher_Is_Allowed_Only_In_Explorer_Percent()
+        {
+            Assert.IsTrue(RunCategory.AutoStopAllowed("Explorer%"));
+            Assert.IsTrue(RunCategory.AutoStopAllowed(null));
+            Assert.IsFalse(RunCategory.AutoStopAllowed("Jr Explorer"));
+        }
+
+        [Test]
+        public void The_Category_Is_Shown_With_Its_Sub_Category_Only_In_Explorer_Percent()
+        {
+            Assert.AreEqual("Explorer% (Glitchless)", RunCategory.Describe("Explorer%", null));
+            Assert.AreEqual("Explorer% (NMG)", RunCategory.Describe("Explorer%", "NMG"));
+            Assert.AreEqual("Jr Explorer", RunCategory.Describe("Jr Explorer", "NMG"));
         }
     }
 }

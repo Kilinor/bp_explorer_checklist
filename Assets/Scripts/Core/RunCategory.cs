@@ -4,11 +4,25 @@ using System.Collections.Generic;
 namespace BPChecklist
 {
     /// <summary>
-    /// The Explorer% sub-category (the "Ruleset" choice on the speedrun.com board): Glitchless or NMG. It picks the
-    /// leaderboard that is looked up and the file the best run is kept in, so one never touches the other.
+    /// The run category (Explorer% or Jr Explorer) and the Explorer% sub-category (the "Ruleset" choice on the
+    /// speedrun.com board): Glitchless or NMG. They pick the leaderboard that is looked up, the file the best run is
+    /// kept in (so one never touches another), the sections the checklist shows and whether the run stops by itself.
     /// </summary>
     public static class RunCategory
     {
+        public const string ExplorerPercent = "Explorer%";
+        public const string JrExplorer = "Jr Explorer";
+        public const string DefaultCategory = ExplorerPercent;
+
+        /// <summary>The categories, in the order the Settings selector shows them.</summary>
+        public static readonly string[] Categories = { ExplorerPercent, JrExplorer };
+
+        /// <summary>Jr Explorer is listed on its own game on speedrun.com, not on Blue Prince's board.</summary>
+        public const string ExtensionsGame = "Blue Prince Category Extensions";
+
+        /// <summary>Sections Jr Explorer leaves out (titles; "Unlocks" holds the Floorplans and the Studio additions).</summary>
+        static readonly string[] JrHiddenSections = { "Unlocks", "Studio additions", "Floorplans" };
+
         public const string Glitchless = "Glitchless";
         public const string Nmg = "NMG";
         public const string DefaultSub = Glitchless;
@@ -18,6 +32,58 @@ namespace BPChecklist
 
         /// <summary>The name of the subcategory variable on speedrun.com's Explorer% board.</summary>
         public const string RulesetVariable = "Ruleset";
+
+        /// <summary>A saved category that is missing, empty or not one of the choices means Explorer%.</summary>
+        public static string NormalizeCategory(string category)
+        {
+            string wanted = SpeedrunCom.Normalize(category ?? "");
+            foreach (string known in Categories)
+                if (SpeedrunCom.Normalize(known) == wanted) return known;
+            return DefaultCategory;
+        }
+
+        public static bool IsJrExplorer(string category) { return NormalizeCategory(category) == JrExplorer; }
+
+        /// <summary>The game looked up on speedrun.com: Jr Explorer's own, or the one in the settings file.</summary>
+        public static string LookupGame(string category, string configured)
+        {
+            return IsJrExplorer(category) ? ExtensionsGame : configured;
+        }
+
+        /// <summary>The category looked up on speedrun.com: Jr Explorer, or the one in the settings file.</summary>
+        public static string LookupCategory(string category, string configured)
+        {
+            return IsJrExplorer(category) ? JrExplorer : configured;
+        }
+
+        /// <summary>Whether the sub-category (Glitchless / NMG) applies: Jr Explorer has none.</summary>
+        public static bool HasSubCategory(string category) { return !IsJrExplorer(category); }
+
+        /// <summary>The stop watcher may run only in Explorer%: Jr Explorer is finished by hand.</summary>
+        public static bool AutoStopAllowed(string category) { return !IsJrExplorer(category); }
+
+        /// <summary>Whether the checklist leaves out the section with this title in this category.</summary>
+        public static bool HidesSection(string category, string title)
+        {
+            if (!IsJrExplorer(category)) return false;
+            string t = (title ?? "").Trim();
+            foreach (string hidden in JrHiddenSections)
+                if (string.Equals(hidden, t, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// The checklist as this category shows it: the same sections and items, less the hidden sections. The
+        /// definition itself is not changed, so choosing Explorer% again brings them back.
+        /// </summary>
+        public static ChecklistDefinition VisibleSections(ChecklistDefinition def, string category)
+        {
+            var view = new ChecklistDefinition { title = def.title };
+            view.sections = new List<ChecklistSection>();
+            foreach (var sec in def.sections)
+                if (sec == null || !HidesSection(category, sec.title)) view.sections.Add(sec);
+            return view;
+        }
 
         /// <summary>A saved value that is missing, empty or not one of the choices means the default.</summary>
         public static string NormalizeSub(string sub)
@@ -33,6 +99,18 @@ namespace BPChecklist
         public static string PbFileName(string sub)
         {
             return NormalizeSub(sub) == DefaultSub ? "pb.json" : "pb_nmg.json";
+        }
+
+        /// <summary>The file the best run is kept in for a category: Jr Explorer has its own, whatever the sub-category.</summary>
+        public static string PbFileName(string category, string sub)
+        {
+            return IsJrExplorer(category) ? "pb_jr_explorer.json" : PbFileName(sub);
+        }
+
+        /// <summary>"Explorer% (Glitchless)" or "Jr Explorer", for display.</summary>
+        public static string Describe(string category, string sub)
+        {
+            return IsJrExplorer(category) ? JrExplorer : ExplorerPercent + " (" + NormalizeSub(sub) + ")";
         }
 
         /// <summary>
