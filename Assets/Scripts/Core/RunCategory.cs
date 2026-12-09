@@ -113,8 +113,12 @@ namespace BPChecklist
                     };
                 copy.items[i] = new ChecklistItem
                 {
-                    id = item.id, text = item.text, note = JrStopNote, group = item.group,
-                    count = item.count, trigger = item.trigger
+                    id = item.id,
+                    text = item.text,
+                    note = JrStopNote,
+                    group = item.group,
+                    count = item.count,
+                    trigger = item.trigger
                 };
             }
             return copy ?? sec;
