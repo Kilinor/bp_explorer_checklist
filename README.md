@@ -1,6 +1,6 @@
 # bp_explorer_checklist
 
-**Version 1.1.1**
+**Version 1.2.0**
 
 A small checklist and timer for Blue Prince Explorer% runs, for Windows and Linux. It sits in a small window beside the game while you record: it times the run, ticks steps off from the game's save, and shows your PB and the world record.
 
@@ -9,8 +9,8 @@ Get the build for your system from the [Releases page](https://github.com/Kilino
 
 | System | File |
 | --- | --- |
-| Windows 64-bit | `bp_explorer_checklist-1.1.1-windows-x64.zip` |
-| Linux 64-bit | `bp_explorer_checklist-1.1.1-linux-x64.tar.gz` |
+| Windows 64-bit | `bp_explorer_checklist-1.2.0-windows-x64.zip` |
+| Linux 64-bit | `bp_explorer_checklist-1.2.0-linux-x64.tar.gz` |
 
 There is no installer. Unpack it into a folder of its own and keep the files together.
 
