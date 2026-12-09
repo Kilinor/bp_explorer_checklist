@@ -605,12 +605,25 @@ namespace BPChecklist
             content.anchoredPosition = new Vector2(0f, Mathf.Clamp(distFromTop - 140f, 0f, max));
         }
 
+        // #118: "Cart pulled" used to tick for any MineCart above 0; take back a tick the new rule does not give
+        bool RetireLooseCartTick(BPSnapshot snap)
+        {
+            const string id = "req_tomb_cart", rule = "field:MineCart>0.34";
+            string trig;
+            ItemState st;
+            if (!triggers.TryGetValue(id, out trig) || trig != rule || !states.TryGetValue(id, out st)) return false;
+            bool had = st.done;
+            bool changed = progress.UntickOnce("cart-above-0.34", st, snap.fields.ContainsKey("MineCart"), BPTrigger.Evaluate(rule, snap));
+            if (had && !st.done) rows[id].toggle.SetIsOnWithoutNotify(false);
+            return changed;
+        }
+
         // Called on the main thread whenever the save file has been re-read.
         void OnSnapshot(BPSnapshot snap)
         {
             if (snap.fileWriteUtc.Ticks <= progress.resetUtcTicks) return; // save is older than the last Reset
 
-            bool changed = false;
+            bool changed = RetireLooseCartTick(snap);
             foreach (var id in order)
             {
                 ItemState st = states[id];

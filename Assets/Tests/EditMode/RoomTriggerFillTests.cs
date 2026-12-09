@@ -134,7 +134,7 @@ namespace BPChecklist.Tests
 
             Assert.AreEqual("field:Microchip 1 Location", Item(old, "req_chip_bridge").trigger);
             Assert.AreEqual("field:Vase2Break", Item(old, "req_chip_vase").trigger);
-            Assert.AreEqual("field:MineCart>0", Item(old, "req_tomb_cart").trigger);
+            Assert.AreEqual("field:MineCart>0.34", Item(old, "req_tomb_cart").trigger);
         }
 
         [TestCase("req_chip_bridge", "field:Microchip 2 Location")]
@@ -143,6 +143,28 @@ namespace BPChecklist.Tests
         public void A_Microchip_Or_Cart_Trigger_Written_In_The_File_Is_Kept(string id, string written)
         {
             var definition = Definition(new ChecklistItem { id = id, trigger = written });
+
+            definition.FillRoomTriggers(BuiltIn());
+
+            Assert.AreEqual(written, definition.sections[0].items[0].trigger);
+        }
+
+        [Test]
+        public void An_Older_Checklist_With_The_First_Cart_Rule_Gets_The_New_One_When_Loaded()
+        {
+            var old = BuiltIn();
+            Item(old, "req_tomb_cart").trigger = "field:MineCart>0";
+
+            FillOnLoad(old);
+
+            Assert.AreEqual("field:MineCart>0.34", Item(old, "req_tomb_cart").trigger);
+        }
+
+        [TestCase("field:MineCart>0.5")]
+        [TestCase("field:MineCart>1")]
+        public void A_Cart_Limit_Written_In_The_File_Is_Kept(string written)
+        {
+            var definition = Definition(new ChecklistItem { id = "req_tomb_cart", trigger = written });
 
             definition.FillRoomTriggers(BuiltIn());
 

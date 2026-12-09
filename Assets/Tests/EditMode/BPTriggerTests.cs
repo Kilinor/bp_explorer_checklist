@@ -240,6 +240,50 @@ namespace BPChecklist.Tests
             Assert.AreEqual(ticks, BPTrigger.Evaluate("field:MineCart > 0", s));
         }
 
+        // #118: the cart is pulled only above 0.34; slot 3 of the owner's save sat at 0.3325 with the cart still in place
+        [TestCase("0", false)]
+        [TestCase("0.3325113", false)]
+        [TestCase("0.34", false)]
+        [TestCase("0.3400001", true)]
+        [TestCase("0.5561134", true)]
+        [TestCase("1", true)]
+        [TestCase("true", true)]
+        [TestCase("false", false)]
+        [TestCase("", false)]
+        public void Field_Above_A_Decimal_Limit(string raw, bool ticks)
+        {
+            var s = Snap();
+            s.fields["MineCart"] = raw;
+            Assert.AreEqual(ticks, BPTrigger.Evaluate("field:MineCart>0.34", s));
+            Assert.AreEqual(ticks, BPTrigger.Evaluate("field:MineCart > 0.34", s));
+        }
+
+        [Test]
+        public void A_Decimal_Limit_Reads_The_Same_In_Any_Culture()
+        {
+            var culture = System.Threading.Thread.CurrentThread.CurrentCulture;
+            System.Threading.Thread.CurrentThread.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
+            try
+            {
+                var s = Snap();
+                s.fields["MineCart"] = "0.3325113";
+                Assert.IsFalse(BPTrigger.Evaluate("field:MineCart>0.34", s));
+                s.fields["MineCart"] = "0.5561134";
+                Assert.IsTrue(BPTrigger.Evaluate("field:MineCart>0.34", s));
+            }
+            finally { System.Threading.Thread.CurrentThread.CurrentCulture = culture; }
+        }
+
+        [Test]
+        public void A_Whole_Limit_Still_Works_Beside_A_Decimal_One()
+        {
+            var s = Snap();
+            s.fields["MineCart"] = "0.5";
+            s.fields["Chess Power"] = "3";
+            Assert.IsTrue(BPTrigger.Evaluate("field:MineCart>0.34 && field:Chess Power>=3", s));
+            Assert.IsFalse(BPTrigger.Evaluate("field:MineCart>0.6 || field:Chess Power>=4", s));
+        }
+
         [Test]
         public void Above_Is_Strict()
         {

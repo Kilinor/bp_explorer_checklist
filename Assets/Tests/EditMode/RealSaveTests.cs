@@ -270,7 +270,7 @@ namespace BPChecklist.Tests
         {
             foreach (string part in trigger.Split(new[] { "&&", "||" }, StringSplitOptions.RemoveEmptyEntries))
             {
-                var m = Regex.Match(part, @"^\s*(event|field|room)\s*:\s*(.+?)\s*(?:(?:>=|<=|>)\s*\d+)?\s*$");
+                var m = Regex.Match(part, @"^\s*(event|field|room)\s*:\s*(.+?)\s*(?:(?:>=|<=|>)\s*\d+(?:\.\d+)?)?\s*$");
                 string kind = m.Groups[1].Value, name = m.Groups[2].Value;
 
                 if (kind == "event" && BPTrigger.ResolveEvent(name, snap) != null)

@@ -100,6 +100,15 @@ namespace BPChecklist
 
             if (black != null) AddAfter("rooms_red", black);
             UpdateClassroomTrigger(builtIn);
+            UpdateCartTrigger(builtIn);
+        }
+
+        // the cart rule was "field:MineCart>0" first, and that ticked a cart that was not pulled (#118)
+        void UpdateCartTrigger(ChecklistDefinition builtIn)
+        {
+            ChecklistItem box = Find("req_tomb_cart"), current = builtIn.Find("req_tomb_cart");
+            if (box == null || current == null) return;
+            if (box.trigger == "field:MineCart>0") box.trigger = current.trigger;
         }
 
         // the Classroom box now ticks on a draft too: a checklist.json copied earlier has the old built-in rule
@@ -174,6 +183,27 @@ namespace BPChecklist
         public List<ItemState> items = new List<ItemState>();
         public List<string> collapsed = new List<string>(); // titles of collapsed sections
         public List<string> unticked = new List<string>();  // ids unticked by hand: the game save must not tick them again
+        public List<string> retired = new List<string>();   // one-off clean-ups of ticks an old rule made, already done
+
+        /// <summary>
+        /// One-off clean-up for a rule that was too loose (#118): the first time the save can answer it, a finished box
+        /// whose rule does not hold is taken off, without blocking the save from ticking it later. The save never takes
+        /// a tick back by itself, and a tick made by the old rule looks like one made by hand, so this runs once per
+        /// `fixId`. Returns true when `retired` or the box changed (the progress needs saving).
+        /// </summary>
+        public bool UntickOnce(string fixId, ItemState state, bool saveAnswers, bool ruleHolds)
+        {
+            if (!saveAnswers) return false;
+            if (retired == null) retired = new List<string>();
+            if (retired.Contains(fixId)) return false;
+            retired.Add(fixId);
+            if (state != null && state.done && !ruleHolds)
+            {
+                state.done = false;
+                state.time = 0f;
+            }
+            return true;
+        }
 
         /// <summary>
         /// Sets `items` to the checklist's states in its order, followed by the saved ones it has no id for: a misspelt
