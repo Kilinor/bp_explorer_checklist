@@ -100,6 +100,15 @@ namespace BPChecklist
 
             if (black != null) AddAfter("rooms_red", black);
             UpdateClassroomTrigger(builtIn);
+            UpdateCartTrigger(builtIn);
+        }
+
+        // the cart rule was "field:MineCart>0" first, and that ticked a cart that was not pulled (#118)
+        void UpdateCartTrigger(ChecklistDefinition builtIn)
+        {
+            ChecklistItem box = Find("req_tomb_cart"), current = builtIn.Find("req_tomb_cart");
+            if (box == null || current == null) return;
+            if (box.trigger == "field:MineCart>0") box.trigger = current.trigger;
         }
 
         // the Classroom box now ticks on a draft too: a checklist.json copied earlier has the old built-in rule
@@ -174,6 +183,18 @@ namespace BPChecklist
         public List<ItemState> items = new List<ItemState>();
         public List<string> collapsed = new List<string>(); // titles of collapsed sections
         public List<string> unticked = new List<string>();  // ids unticked by hand: the game save must not tick them again
+        public string mineCart;                             // the last MineCart value the save held: "Cart pulled" follows its rule only when this changes
+
+        /// <summary>
+        /// Notes the number the save holds now. True only when it differs from the one seen last: the first number ever
+        /// seen is not a change, so a box ticked before this was kept is left as it stands.
+        /// </summary>
+        public bool MineCartMoved(string raw)
+        {
+            bool moved = !string.IsNullOrEmpty(mineCart) && mineCart != raw; // JsonUtility saves a missing text as ""
+            mineCart = raw;
+            return moved;
+        }
 
         /// <summary>
         /// Sets `items` to the checklist's states in its order, followed by the saved ones it has no id for: a misspelt

@@ -66,7 +66,7 @@ The *Classroom* box under *Studio additions* ticks once the save has `Classroom 
 
 Under *Microchips Found*, the *Bridge* box ticks once the save has `Microchip 1 Location` above 0, and the *Vase* box once it has `Vase2Break` true (Vase 2 holds the microchip). A `checklist.json` from an earlier version gets these rules the same way.
 
-The *Cart pulled* box under *Tomb* ticks once the save has `MineCart` above 0. It is a decimal number, which only `field:Key>N` reads. A `checklist.json` from an earlier version gets this rule the same way.
+The *Cart pulled* box under *Tomb* ticks once the save has `MineCart` above 0.34 (0.33 is not enough: the cart has not been pulled yet). It is a decimal number, which only `field:Key>N` reads, and `N` may be a decimal. A `checklist.json` from an earlier version gets this rule the same way, also when it still has the first one (`field:MineCart>0`). The box changes only when the `MineCart` number changes: then it ticks or unticks to match the rule. While the number stays the same the box is left as it is, a tick or untick by hand included.
 
 ## speedrun.com
 On start-up and every 30 minutes the app looks up the category's leaderboard on speedrun.com (API v1, read-only, no key needed): the world record, and your PB if you enter your speedrun.com name in Settings > speedrun.com. The last result is cached in `speedrun_com_cache.json`, so the header still has the numbers offline.

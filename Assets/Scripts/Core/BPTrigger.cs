@@ -13,7 +13,7 @@ namespace BPChecklist
     ///   "field:Room 46 Reached"       a raw save field: true, or an integer &gt;= 1
     ///   "field:Chess Power>=3"        a raw save field with a minimum integer value
     ///   "field:Reservoir Level<=6"    ... or a maximum
-    ///   "field:MineCart&gt;0"           ... or a value to be above; decimals such as 0.5 count here only
+    ///   "field:MineCart&gt;0.34"        ... or a value to be above; a decimal limit and decimal values count here only
     ///   "room:PLANETARIUM"            RoomRecords draft count &gt;= 1 (or "room:NAME>=2"); names ignore case/spacing
     ///   "room:A && room:B"            all parts must be true
     ///   "event:A || room:B"           one part is enough; "&&" binds tighter than "||"
@@ -21,7 +21,7 @@ namespace BPChecklist
     public static class BPTrigger
     {
         static readonly Regex SpecRe = new Regex(
-            @"^\s*(event|field|room)\s*:\s*(.+?)\s*(?:(>=|<=|>)\s*(\d+))?\s*$",
+            @"^\s*(event|field|room)\s*:\s*(.+?)\s*(?:(>=|<=|>)\s*(\d+(?:\.\d+)?))?\s*$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         /// <summary>
@@ -130,8 +130,8 @@ namespace BPChecklist
             string kind = m.Groups[1].Value.ToLowerInvariant();
             string key = m.Groups[2].Value;
             string op = m.Groups[3].Success ? m.Groups[3].Value : ">=";
-            int limit = 1;
-            if (m.Groups[4].Success) int.TryParse(m.Groups[4].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out limit);
+            double limit = 1;
+            if (m.Groups[4].Success) double.TryParse(m.Groups[4].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out limit);
 
             switch (kind)
             {
@@ -153,13 +153,13 @@ namespace BPChecklist
             }
         }
 
-        static bool Compare(int value, string op, int limit)
+        static bool Compare(int value, string op, double limit)
         {
             if (op == ">") return value > limit;
             return op == "<=" ? value <= limit : value >= limit;
         }
 
-        static bool Truthy(string raw, string op, int limit)
+        static bool Truthy(string raw, string op, double limit)
         {
             if (string.Equals(raw, "true", StringComparison.OrdinalIgnoreCase)) return Compare(1, op, limit);
             if (string.Equals(raw, "false", StringComparison.OrdinalIgnoreCase)) return Compare(0, op, limit) && op == "<=";

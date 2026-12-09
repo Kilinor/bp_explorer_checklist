@@ -605,12 +605,37 @@ namespace BPChecklist
             content.anchoredPosition = new Vector2(0f, Mathf.Clamp(distFromTop - 140f, 0f, max));
         }
 
+        // #118: "Cart pulled" follows its rule only when the MineCart number changes: it ticks or unticks to match, and
+        // until then the box stays as it is, a hand tick or untick included. Returns true when progress needs saving.
+        bool FollowMineCart(BPSnapshot snap)
+        {
+            const string id = "req_tomb_cart", rule = "field:MineCart>0.34";
+            string trig, raw;
+            ItemState st;
+            if (!triggers.TryGetValue(id, out trig) || trig != rule || !states.TryGetValue(id, out st)
+                || !snap.fields.TryGetValue("MineCart", out raw)) return false;
+
+            string before = progress.mineCart;
+            if (progress.MineCartMoved(raw))
+            {
+                autoSuppressed.Remove(id); // the number moved: an earlier hand untick no longer holds the box back
+                if (st.done && !BPTrigger.Evaluate(rule, snap))
+                {
+                    st.done = false;
+                    st.time = 0f;
+                    rows[id].toggle.SetIsOnWithoutNotify(false);
+                }
+                return true;
+            }
+            return before != progress.mineCart;
+        }
+
         // Called on the main thread whenever the save file has been re-read.
         void OnSnapshot(BPSnapshot snap)
         {
             if (snap.fileWriteUtc.Ticks <= progress.resetUtcTicks) return; // save is older than the last Reset
 
-            bool changed = false;
+            bool changed = FollowMineCart(snap);
             foreach (var id in order)
             {
                 ItemState st = states[id];
