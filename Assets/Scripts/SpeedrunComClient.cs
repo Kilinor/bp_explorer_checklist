@@ -29,8 +29,9 @@ namespace BPChecklist
         string body, error;   // last request
         string lookupUser;    // the name the lookup in progress started with
         string lookupSub;     // the sub-category it started with
+        string lookupCategory; // and the category
 
-        bool NameChanged { get { return Settings.user != lookupUser || Settings.subCategory != lookupSub; } }
+        bool NameChanged { get { return Settings.user != lookupUser || Settings.subCategory != lookupSub || Settings.runCategory != lookupCategory; } }
 
         static string SettingsPath { get { return Path.Combine(Application.persistentDataPath, "speedrun_com.json"); } }
         static string CachePath { get { return Path.Combine(Application.persistentDataPath, "speedrun_com_cache.json"); } }
@@ -40,6 +41,7 @@ namespace BPChecklist
             Settings = Load<SrcSettings>(SettingsPath) ?? new SrcSettings();
             if (Settings.subcategories == null) Settings.subcategories = new List<string>();
             Settings.subCategory = RunCategory.NormalizeSub(Settings.subCategory);
+            Settings.runCategory = RunCategory.NormalizeCategory(Settings.runCategory);
             if (!File.Exists(SettingsPath)) Save(SettingsPath, Settings); // so it can be edited by hand
             Result = Load<SrcResult>(CachePath) ?? new SrcResult();
             SpeedrunCom.DropUnverified(Result);
@@ -99,6 +101,19 @@ namespace BPChecklist
             if (Updated != null) Updated();
         }
 
+        /// <summary>Switch between Explorer% and Jr Explorer: the other board's times are dropped, and it is looked up at once.</summary>
+        public void SetCategory(string category)
+        {
+            category = RunCategory.NormalizeCategory(category);
+            if (category == Settings.runCategory) return;
+            Settings.runCategory = category;
+            Save(SettingsPath, Settings);
+            SpeedrunCom.DropOtherBoard(Result, Settings);
+            lastStarted = -999f;
+            nextRefresh = Time.unscaledTime + 0.5f; // as soon as any lookup in progress is done
+            if (Updated != null) Updated();
+        }
+
         // ------------------------------------------------------------------ the lookup
 
         IEnumerator Lookup()
@@ -106,34 +121,36 @@ namespace BPChecklist
             Busy = true;
             lookupUser = Settings.user;
             lookupSub = Settings.subCategory;
+            lookupCategory = Settings.runCategory;
             lastStarted = Time.unscaledTime;
             float minutes = Mathf.Max(5f, Settings.refreshMinutes);
             nextRefresh = Time.unscaledTime + minutes * 60f;
             Status = "Looking up...";
 
             var r = Result;
+            string game = Settings.EffectiveGame(), category = Settings.EffectiveCategory();
             var choices = Settings.EffectiveSubcategories();
             string subsKey = SpeedrunCom.SubcategoriesKey(choices);
             bool sameBoard = !string.IsNullOrEmpty(r.gameId) && !string.IsNullOrEmpty(r.categoryId)
-                             && r.forGame == Settings.game && r.forCategory == Settings.category && r.forSubcategories == subsKey;
+                             && r.forGame == game && r.forCategory == category && r.forSubcategories == subsKey;
             Dictionary<string, string> subs = null;
 
             if (!sameBoard)
             {
                 // game: by name, then by abbreviation
-                yield return Get(SpeedrunCom.GamesUrl(Settings.game));
-                string gameId = Parse(() => SpeedrunCom.PickGame(body, Settings.game));
+                yield return Get(SpeedrunCom.GamesUrl(game));
+                string gameId = Parse(() => SpeedrunCom.PickGame(body, game));
                 if (gameId == null && error == null)
                 {
-                    yield return Get(SpeedrunCom.GameByAbbreviationUrl(Settings.game));
-                    gameId = Parse(() => SpeedrunCom.PickGame(body, Settings.game));
+                    yield return Get(SpeedrunCom.GameByAbbreviationUrl(game));
+                    gameId = Parse(() => SpeedrunCom.PickGame(body, game));
                 }
-                if (gameId == null) { Finish(error ?? "Game \"" + Settings.game + "\" not found"); yield break; }
+                if (gameId == null) { Finish(error ?? "Game \"" + game + "\" not found"); yield break; }
 
                 yield return Get(SpeedrunCom.CategoriesUrl(gameId));
                 string catName = null;
-                string catId = Parse(() => SpeedrunCom.PickCategory(body, Settings.category, out catName));
-                if (catId == null) { Finish(error ?? "Category \"" + Settings.category + "\" not found"); yield break; }
+                string catId = Parse(() => SpeedrunCom.PickCategory(body, category, out catName));
+                if (catId == null) { Finish(error ?? "Category \"" + category + "\" not found"); yield break; }
 
                 yield return Get(SpeedrunCom.VariablesUrl(catId));
                 string subText = "";
@@ -142,11 +159,11 @@ namespace BPChecklist
 
                 r.gameId = gameId;
                 r.categoryId = catId;
-                r.categoryName = catName ?? Settings.category;
+                r.categoryName = catName ?? category;
                 r.varQuery = SpeedrunCom.VarQuery(subs);
                 r.subcategoryText = subText;
-                r.forGame = Settings.game;
-                r.forCategory = Settings.category;
+                r.forGame = game;
+                r.forCategory = category;
                 r.forSubcategories = subsKey;
                 r.wr = 0; r.wrPlayer = ""; r.wrLink = "";
                 r.pb = 0; r.pbPlace = 0; r.pbLink = "";
