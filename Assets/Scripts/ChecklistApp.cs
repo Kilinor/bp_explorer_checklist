@@ -313,7 +313,7 @@ namespace BPChecklist
             }
             def.MakeIdsUnique();
             FillRoomTriggers();
-            def = RunCategory.VisibleSections(def, src.Settings.runCategory); // Jr Explorer leaves some sections out; checklist.json is not touched
+            def = RunCategory.VisibleSections(def, src.Settings.runCategory); // Jr Explorer leaves some sections and rows out; checklist.json is not touched
 
             // load saved progress (a damaged file falls back to progress.json.bak)
             progressFile = new GuardedFile<ProgressData>(progressPath,

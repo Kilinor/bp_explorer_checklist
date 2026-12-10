@@ -231,7 +231,7 @@ namespace BPChecklist
             NewText("CategoryNote", card, !CategoryCanChange
                     ? "A run has started: Reset to change the category."
                     : RunCategory.IsJrExplorer(src.Settings.runCategory)
-                        ? "Jr Explorer has its own best run. Unlocks (Studio additions, Floorplans) are hidden; you stop the timer yourself."
+                        ? "Jr Explorer has its own best run. Unlocks, Blackbridge, Red Box, microchips, Black rooms and the Explorer's Trophy are hidden; you stop the timer yourself."
                         : "NMG and Glitchless keep separate best runs.", 11, TextAnchor.UpperLeft, MutedColor);
         }
 

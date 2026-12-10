@@ -6,7 +6,8 @@ namespace BPChecklist
     /// <summary>
     /// The run category (Explorer% or Jr Explorer) and the Explorer% sub-category (the "Ruleset" choice on the
     /// speedrun.com board): Glitchless or NMG. They pick the leaderboard that is looked up, the file the best run is
-    /// kept in (so one never touches another), the sections the checklist shows and whether the run stops by itself.
+    /// kept in (so one never touches another), the sections and rows the checklist shows and whether the run stops by
+    /// itself.
     /// </summary>
     public static class RunCategory
     {
@@ -22,6 +23,15 @@ namespace BPChecklist
 
         /// <summary>Sections Jr Explorer leaves out (titles; "Unlocks" holds the Floorplans and the Studio additions).</summary>
         static readonly string[] JrHiddenSections = { "Unlocks", "Studio additions", "Floorplans" };
+
+        /// <summary>
+        /// Rows Jr Explorer leaves out of the other sections (ids): Blackbridge, the Red Box, both microchips, the
+        /// Black rooms and the Explorer's Trophy.
+        /// </summary>
+        static readonly string[] JrHiddenItems =
+        {
+            "req_perm_grotto", "req_redbox", "req_chip_bridge", "req_chip_vase", "rooms_black", "fin_trophy"
+        };
 
         /// <summary>The id of the Finish row "Stop timer" (the row the stop watcher ticks).</summary>
         public const string StopItemId = "fin_stop";
@@ -78,9 +88,15 @@ namespace BPChecklist
             return false;
         }
 
+        /// <summary>Whether the checklist leaves out the row with this id in this category.</summary>
+        public static bool HidesItem(string category, string id)
+        {
+            return IsJrExplorer(category) && Array.IndexOf(JrHiddenItems, id) >= 0;
+        }
+
         /// <summary>
-        /// The checklist as this category shows it: the same sections and items, less the hidden sections, and the
-        /// Stop timer row with its Jr Explorer note. The definition itself is not changed, so choosing Explorer%
+        /// The checklist as this category shows it: the same sections and items, less the hidden sections and rows, and
+        /// the Stop timer row with its Jr Explorer note. The definition itself is not changed, so choosing Explorer%
         /// again brings them back.
         /// </summary>
         public static ChecklistDefinition VisibleSections(ChecklistDefinition def, string category)
@@ -90,38 +106,36 @@ namespace BPChecklist
             foreach (var sec in def.sections)
             {
                 if (sec != null && HidesSection(category, sec.title)) continue;
-                view.sections.Add(sec == null ? null : WithStopNote(sec, category));
+                view.sections.Add(sec == null ? null : AsShown(sec, category));
             }
             return view;
         }
 
-        /// <summary>The section as is, or in Jr Explorer a copy whose Stop timer row says it is finished by hand.</summary>
-        static ChecklistSection WithStopNote(ChecklistSection sec, string category)
+        /// <summary>The section as is, or in Jr Explorer a copy without the hidden rows.</summary>
+        static ChecklistSection AsShown(ChecklistSection sec, string category)
         {
             if (!IsJrExplorer(category) || sec.items == null) return sec;
-            ChecklistSection copy = null;
-            for (int i = 0; i < sec.items.Count; i++)
+            var items = new List<ChecklistItem>();
+            foreach (var item in sec.items)
             {
-                var item = sec.items[i];
-                if (item == null || item.id != StopItemId) continue;
-                if (copy == null)
-                    copy = new ChecklistSection
-                    {
-                        title = sec.title,
-                        collapseOnStart = sec.collapseOnStart,
-                        items = new List<ChecklistItem>(sec.items)
-                    };
-                copy.items[i] = new ChecklistItem
-                {
-                    id = item.id,
-                    text = item.text,
-                    note = JrStopNote,
-                    group = item.group,
-                    count = item.count,
-                    trigger = item.trigger
-                };
+                if (item != null && HidesItem(category, item.id)) continue;
+                items.Add(item != null && item.id == StopItemId ? WithStopNote(item) : item);
             }
-            return copy ?? sec;
+            return new ChecklistSection { title = sec.title, collapseOnStart = sec.collapseOnStart, items = items };
+        }
+
+        /// <summary>A copy of the Stop timer row that says it is finished by hand.</summary>
+        static ChecklistItem WithStopNote(ChecklistItem item)
+        {
+            return new ChecklistItem
+            {
+                id = item.id,
+                text = item.text,
+                note = JrStopNote,
+                group = item.group,
+                count = item.count,
+                trigger = item.trigger
+            };
         }
 
         /// <summary>A saved value that is missing, empty or not one of the choices means the default.</summary>

@@ -357,6 +357,43 @@ namespace BPChecklist.Tests
                 }
         }
 
+        static List<string> Ids(ChecklistDefinition def)
+        {
+            var ids = new List<string>();
+            foreach (var sec in def.sections)
+                foreach (var item in sec.items) ids.Add(item.id);
+            return ids;
+        }
+
+        static readonly string[] JrHiddenRows =
+        {
+            "req_perm_grotto", "req_redbox", "req_chip_bridge", "req_chip_vase", "rooms_black", "fin_trophy"
+        };
+
+        [Test]
+        public void Jr_Explorer_Hides_Those_Six_Rows_And_No_Others_Outside_Unlocks()
+        {
+            var def = DefaultChecklist();
+            var expected = Ids(def);
+            expected.RemoveAll(id => id.StartsWith("fp_") || id.StartsWith("add_"));
+            foreach (string id in JrHiddenRows) Assert.IsTrue(expected.Remove(id), id + " is in the default checklist");
+
+            CollectionAssert.AreEqual(expected, Ids(RunCategory.VisibleSections(def, "Jr Explorer")));
+        }
+
+        [Test]
+        public void Explorer_Percent_Shows_Every_Row_And_Jr_Explorer_Does_Not_Edit_The_Definition()
+        {
+            var def = DefaultChecklist();
+            var all = Ids(def);
+
+            RunCategory.VisibleSections(def, "Jr Explorer");
+
+            CollectionAssert.AreEqual(all, Ids(def));
+            CollectionAssert.AreEqual(all, Ids(RunCategory.VisibleSections(def, "Explorer%")));
+            foreach (string id in JrHiddenRows) Assert.IsFalse(RunCategory.HidesItem("Explorer%", id), id);
+        }
+
         static ChecklistItem StopRow(ChecklistDefinition def)
         {
             foreach (var sec in def.sections)
