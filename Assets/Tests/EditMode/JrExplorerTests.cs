@@ -89,6 +89,24 @@ namespace BPChecklist.Tests
             Assert.IsTrue(HasRow("fin_stop"));
         }
 
+        [TestCase("req_perm_grotto")]   // Blackbridge
+        [TestCase("req_redbox")]
+        [TestCase("req_chip_bridge")]
+        [TestCase("req_chip_vase")]
+        [TestCase("rooms_black")]
+        [TestCase("fin_trophy")]
+        public void Only_Explorer_Percent_Has_A_Row_For(string id)
+        {
+            ShowChecklist();
+            Assert.IsTrue(HasRow(id));
+
+            UnityEngine.Object.DestroyImmediate(host);
+            SetUp();
+            settings.runCategory = "Jr Explorer";
+            ShowChecklist();
+            Assert.IsFalse(HasRow(id));
+        }
+
         [Test]
         public void Explorer_Percent_Stop_Timer_Note_Says_It_Stops_Itself()
         {
