@@ -13,7 +13,7 @@ namespace BPChecklist.Tests
     public class CartFollowsNumberTests
     {
         const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
-        const string Rule = "field:MineCart>0.34";
+        const string Rule = "field:MineCart>=0.45";
 
         Type appType;
         GameObject host;
@@ -34,8 +34,11 @@ namespace BPChecklist.Tests
         [TestCase("0", false)]
         [TestCase("0.3325113", false)]
         [TestCase("0.34", false)]
+        [TestCase("0.4499999", false)]
+        [TestCase("0.45", true)]
+        [TestCase("0.5116908", true)]
         [TestCase("0.5561134", true)]
-        public void The_First_Number_Ticks_Only_Above_The_Limit(string number, bool ticks)
+        public void The_First_Number_Ticks_Only_From_The_Limit_Up(string number, bool ticks)
         {
             Launch(new ProgressData());
 
@@ -94,10 +97,11 @@ namespace BPChecklist.Tests
             Assert.AreEqual("0.5561134", progress.mineCart);
         }
 
+        [TestCase("0.4499999")]
         [TestCase("0.34")]
         [TestCase("0.3325113")]
         [TestCase("0")]
-        public void A_Number_Dropping_To_The_Limit_Or_Below_Unticks(string number)
+        public void A_Number_Dropping_Below_The_Limit_Unticks(string number)
         {
             Launch(new ProgressData { mineCart = "0.5561134" });
             state.done = true;
@@ -113,7 +117,7 @@ namespace BPChecklist.Tests
         [Test]
         public void A_Number_Moving_Above_The_Limit_Keeps_The_Tick_And_Its_Time()
         {
-            Launch(new ProgressData { mineCart = "0.4" });
+            Launch(new ProgressData { mineCart = "0.5" });
             state.done = true;
             state.time = 90f;
 
