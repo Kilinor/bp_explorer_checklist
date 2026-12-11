@@ -175,3 +175,9 @@ LightingData.asset     binary
 
 # The app icon is small and edited rarely: keep it as a normal git file (no LFS server needed to build)
 Assets/Icons/*.png      -filter -diff -merge binary
+
+# Shortcut scripts shipped beside the builds: icons as normal git files, line endings as each system needs
+packaging/linux/icons/*.png      -filter -diff -merge binary
+packaging/linux/*.sh             text eol=lf
+packaging/linux/*.desktop.in     text eol=lf
+packaging/windows/*.cmd          text eol=crlf
