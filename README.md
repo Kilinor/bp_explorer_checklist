@@ -14,8 +14,10 @@ Get the build for your system from the [Releases page](https://github.com/Kilino
 
 There is no installer. Unpack it into a folder of its own and keep the files together.
 
-- **Windows:** run `bp_explorer_checklist.exe`. The build is not code-signed, so Windows may warn about an unknown publisher the first time (*More info > Run anyway*).
-- **Linux:** run `./bp_explorer_checklist.x86_64`. Reading the in-game timer and watching the screen need a little more, see below.
+- **Windows:** run `bp_explorer_checklist.exe`, or double-click `Create shortcut.cmd` once to get Desktop and Start Menu shortcuts with the app's icon. The build is not code-signed, so Windows may warn about an unknown publisher the first time (*More info > Run anyway*).
+- **Linux:** run `./bp_explorer_checklist.x86_64`, or run `./install.sh` once to add the app and its icon to your applications menu (`./install.sh --uninstall` removes it). Reading the in-game timer and watching the screen need a little more, see below.
+
+If you move the folder, run the shortcut script again.
 
 ## First run
 1. Run Blue Prince windowed or borderless: the app can't see an exclusive fullscreen game.

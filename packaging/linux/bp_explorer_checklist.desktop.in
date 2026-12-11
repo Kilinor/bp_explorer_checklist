@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=BP Explorer Checklist
+Comment=Checklist and timer for Blue Prince Explorer% runs
+Exec=bp_explorer_checklist.x86_64
+Path=
+Icon=bp_explorer_checklist
+Terminal=false
+Categories=Utility;
+StartupWMClass=bp_explorer_checklist.x86_64
