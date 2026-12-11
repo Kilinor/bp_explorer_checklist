@@ -621,7 +621,7 @@ namespace BPChecklist
         // until then the box stays as it is, a hand tick or untick included. Returns true when progress needs saving.
         bool FollowMineCart(BPSnapshot snap)
         {
-            const string id = "req_tomb_cart", rule = "field:MineCart>0.34";
+            const string id = "req_tomb_cart", rule = "field:MineCart>=0.45";
             string trig, raw;
             ItemState st;
             if (!triggers.TryGetValue(id, out trig) || trig != rule || !states.TryGetValue(id, out st)

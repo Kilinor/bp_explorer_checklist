@@ -11,9 +11,9 @@ namespace BPChecklist
     ///
     ///   "event:Dovecote_Added"        a BPEvent name; resolved to a save field via aliases or name matching
     ///   "field:Room 46 Reached"       a raw save field: true, or an integer &gt;= 1
-    ///   "field:Chess Power>=3"        a raw save field with a minimum integer value
+    ///   "field:Chess Power>=3"        a raw save field with a minimum value
     ///   "field:Reservoir Level<=6"    ... or a maximum
-    ///   "field:MineCart&gt;0.34"        ... or a value to be above; a decimal limit and decimal values count here only
+    ///   "field:MineCart&gt;0.34"        ... or a value to be above. With &gt;=, &lt;= or &gt; both the limit and the value may be decimals
     ///   "room:PLANETARIUM"            RoomRecords draft count &gt;= 1 (or "room:NAME>=2"); names ignore case/spacing
     ///   "room:A && room:B"            all parts must be true
     ///   "event:A || room:B"           one part is enough; "&&" binds tighter than "||"
@@ -129,7 +129,7 @@ namespace BPChecklist
 
             string kind = m.Groups[1].Value.ToLowerInvariant();
             string key = m.Groups[2].Value;
-            string op = m.Groups[3].Success ? m.Groups[3].Value : ">=";
+            string op = m.Groups[3].Success ? m.Groups[3].Value : null; // null = no comparison written: at least 1
             double limit = 1;
             if (m.Groups[4].Success) double.TryParse(m.Groups[4].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out limit);
 
@@ -153,7 +153,7 @@ namespace BPChecklist
             }
         }
 
-        static bool Compare(int value, string op, double limit)
+        static bool Compare(double value, string op, double limit)
         {
             if (op == ">") return value > limit;
             return op == "<=" ? value <= limit : value >= limit;
@@ -163,10 +163,10 @@ namespace BPChecklist
         {
             if (string.Equals(raw, "true", StringComparison.OrdinalIgnoreCase)) return Compare(1, op, limit);
             if (string.Equals(raw, "false", StringComparison.OrdinalIgnoreCase)) return Compare(0, op, limit) && op == "<=";
-            if (op == ">")
+            if (op != null)
             {
                 double d;
-                return double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out d) && d > limit;
+                return double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out d) && Compare(d, op, limit);
             }
             int n;
             return int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out n) && Compare(n, op, limit);

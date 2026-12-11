@@ -258,6 +258,45 @@ namespace BPChecklist.Tests
             Assert.AreEqual(ticks, BPTrigger.Evaluate("field:MineCart > 0.34", s));
         }
 
+        // #130: the cart is pulled from 0.45 up; the owner's save holds just over 0.5 once the doorway is clear
+        [TestCase("0", false)]
+        [TestCase("0.3325113", false)]
+        [TestCase("0.34", false)]
+        [TestCase("0.4499999", false)]
+        [TestCase("0.45", true)]
+        [TestCase("0.5116908", true)]
+        [TestCase("0.5561134", true)]
+        [TestCase("1", true)]
+        [TestCase("true", true)]
+        [TestCase("false", false)]
+        [TestCase("NaN", false)]
+        [TestCase("", false)]
+        public void Field_At_Least_A_Decimal_Limit(string raw, bool ticks)
+        {
+            var s = Snap();
+            s.fields["MineCart"] = raw;
+            Assert.AreEqual(ticks, BPTrigger.Evaluate("field:MineCart>=0.45", s));
+            Assert.AreEqual(ticks, BPTrigger.Evaluate("field:MineCart >= 0.45", s));
+        }
+
+        [TestCase("0", true)]
+        [TestCase("0.4499999", true)]
+        [TestCase("0.45", true)]
+        [TestCase("false", true)]
+        [TestCase("0.4500001", false)]
+        [TestCase("0.5561134", false)]
+        [TestCase("1", false)]
+        [TestCase("true", false)]
+        [TestCase("NaN", false)]
+        [TestCase("", false)]
+        public void Field_At_Most_A_Decimal_Limit(string raw, bool ticks)
+        {
+            var s = Snap();
+            s.fields["MineCart"] = raw;
+            Assert.AreEqual(ticks, BPTrigger.Evaluate("field:MineCart<=0.45", s));
+            Assert.AreEqual(ticks, BPTrigger.Evaluate("field:MineCart <= 0.45", s));
+        }
+
         [Test]
         public void A_Decimal_Limit_Reads_The_Same_In_Any_Culture()
         {
@@ -268,8 +307,12 @@ namespace BPChecklist.Tests
                 var s = Snap();
                 s.fields["MineCart"] = "0.3325113";
                 Assert.IsFalse(BPTrigger.Evaluate("field:MineCart>0.34", s));
+                Assert.IsFalse(BPTrigger.Evaluate("field:MineCart>=0.45", s));
+                Assert.IsTrue(BPTrigger.Evaluate("field:MineCart<=0.45", s));
                 s.fields["MineCart"] = "0.5561134";
                 Assert.IsTrue(BPTrigger.Evaluate("field:MineCart>0.34", s));
+                Assert.IsTrue(BPTrigger.Evaluate("field:MineCart>=0.45", s));
+                Assert.IsFalse(BPTrigger.Evaluate("field:MineCart<=0.45", s));
             }
             finally { System.Threading.Thread.CurrentThread.CurrentCulture = culture; }
         }
@@ -296,15 +339,15 @@ namespace BPChecklist.Tests
             Assert.IsFalse(BPTrigger.Evaluate("room:TOMB>2", s));
         }
 
-        // only ">" reads decimals: the other rules still need a whole number
+        // a decimal is read only where a comparison is written: a bare rule still needs a whole number
         [Test]
-        public void Other_Field_Rules_Do_Not_Read_Decimals()
+        public void A_Bare_Field_Rule_Does_Not_Read_Decimals()
         {
             var s = Snap();
             s.fields["MineCart"] = "1.5";
             Assert.IsFalse(BPTrigger.Evaluate("field:MineCart", s));
-            Assert.IsFalse(BPTrigger.Evaluate("field:MineCart>=1", s));
-            Assert.IsFalse(BPTrigger.Evaluate("field:MineCart<=2", s));
+            Assert.IsTrue(BPTrigger.Evaluate("field:MineCart>=1", s));
+            Assert.IsTrue(BPTrigger.Evaluate("field:MineCart<=2", s));
         }
 
         [Test]

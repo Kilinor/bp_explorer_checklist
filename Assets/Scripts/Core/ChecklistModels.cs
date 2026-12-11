@@ -103,12 +103,12 @@ namespace BPChecklist
             UpdateCartTrigger(builtIn);
         }
 
-        // the cart rule was "field:MineCart>0" first, and that ticked a cart that was not pulled (#118)
+        // the cart rule was "field:MineCart>0" first, then "field:MineCart>0.34": both set the line too low (#118, #130)
         void UpdateCartTrigger(ChecklistDefinition builtIn)
         {
             ChecklistItem box = Find("req_tomb_cart"), current = builtIn.Find("req_tomb_cart");
             if (box == null || current == null) return;
-            if (box.trigger == "field:MineCart>0") box.trigger = current.trigger;
+            if (box.trigger == "field:MineCart>0" || box.trigger == "field:MineCart>0.34") box.trigger = current.trigger;
         }
 
         // the Classroom box now ticks on a draft too: a checklist.json copied earlier has the old built-in rule

@@ -84,7 +84,7 @@
           "id": "req_tomb_cart",
           "text": "Cart pulled",
           "group": "Tomb",
-          "trigger": "field:MineCart>0.34"
+          "trigger": "field:MineCart>=0.45"
         },
         {
           "id": "req_foundation_drafted",
