@@ -27,7 +27,7 @@ If you move the folder, run the shortcut script again.
 
 ### On Linux with the game under Proton
 - **In-game timer:** reading another process needs `sudo sysctl kernel.yama.ptrace_scope=0` (this lasts until you restart the computer), or run the Windows build inside the game's Proton prefix instead.
-- **Stop watcher:** captures the screen through X11 (XWayland included). A native Wayland window captures as black.
+- **Stop watcher:** reads the game window through X11 (XWayland included), so it works with the game running under XWayland while this app runs natively on Wayland. A game window that is itself native Wayland captures as black.
 
 ## Using it
 The window is small (340 x 580 by default, resizable). Everything scales with its width; in a window wider than that shape it scales with the height instead and the rows stretch.
