@@ -843,6 +843,31 @@ namespace BPChecklist
             return found;
         }
 
+        // one rectangle of a window (or of the root) as top-down BGRA in the shared buffer
+        bool Grab(IntPtr drawable, int x, int y, int w, int h, out byte[] bgra)
+        {
+            bgra = null;
+            UIntPtr allPlanes = UIntPtr.Size == 8 ? new UIntPtr(ulong.MaxValue) : new UIntPtr(uint.MaxValue);
+            IntPtr img = XGetImage(dpy, drawable, x, y, (uint)w, (uint)h, allPlanes, 2 /* ZPixmap */);
+            XSync(dpy, 0);
+            if (img == IntPtr.Zero) return false;
+
+            try
+            {
+                var xi = (XImage)Marshal.PtrToStructure(img, typeof(XImage));
+                if (xi.data == IntPtr.Zero || xi.bits_per_pixel != 32) return false;
+
+                bgra = EnsureCaptureBuffer(w, h);
+                for (int row = 0; row < h; row++)
+                    Marshal.Copy(IntPtr.Add(xi.data, row * xi.bytes_per_line), bgra, row * w * 4, w * 4);
+                return true;
+            }
+            finally
+            {
+                XDestroyImage(img);
+            }
+        }
+
         bool Capture(out byte[] bgra, out int w, out int h)
         {
             w = h = 8;
@@ -885,30 +910,18 @@ namespace BPChecklist
                 int rx, ry;
                 Region(ox, oy, cw, ch, out rx, out ry, out w, out h);
 
+                // Under XWayland the root window cannot be read (XGetImage on it always raises BadMatch), but the game
+                // window can, so read from that whenever the box lies inside it.
+                if (windowFound && CaptureRect.Inside(rx - ox, ry - oy, w, h, cw, ch)
+                    && Grab(cachedWin, rx - ox, ry - oy, w, h, out bgra))
+                    return true;
+
                 // XGetImage raises BadMatch when the rectangle leaves the screen, so check first.
                 XWindowAttributes rootAttrs;
                 if (XGetWindowAttributes(dpy, root, out rootAttrs) == 0) return false;
-                if (rx < 0 || ry < 0 || rx + w > rootAttrs.width || ry + h > rootAttrs.height) return false;
+                if (!CaptureRect.Inside(rx, ry, w, h, rootAttrs.width, rootAttrs.height)) return false;
 
-                UIntPtr allPlanes = UIntPtr.Size == 8 ? new UIntPtr(ulong.MaxValue) : new UIntPtr(uint.MaxValue);
-                IntPtr img = XGetImage(dpy, root, rx, ry, (uint)w, (uint)h, allPlanes, 2 /* ZPixmap */);
-                XSync(dpy, 0);
-                if (img == IntPtr.Zero) return false;
-
-                try
-                {
-                    var xi = (XImage)Marshal.PtrToStructure(img, typeof(XImage));
-                    if (xi.data == IntPtr.Zero || xi.bits_per_pixel != 32) return false;
-
-                    bgra = EnsureCaptureBuffer(w, h);
-                    for (int y = 0; y < h; y++)
-                        Marshal.Copy(IntPtr.Add(xi.data, y * xi.bytes_per_line), bgra, y * w * 4, w * 4);
-                    return true;
-                }
-                finally
-                {
-                    XDestroyImage(img);
-                }
+                return Grab(root, rx, ry, w, h, out bgra);
             }
             finally
             {
