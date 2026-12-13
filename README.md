@@ -40,6 +40,7 @@ The window is small (340 x 580 by default, resizable). Everything scales with it
 - **Stream view** (view toggle) hides finished steps behind an "N completed" line (except the one you ticked last, so a mis-tick can be undone) and uses a pure black background for keying in OBS. The controls sit in a strip at the bottom you can crop out.
 - **Settings:** cards for the save file (slot picker, folder), the in-game timer, the stop screen watcher (switch, live preview, calibrate) and a danger zone (reset checklist, exit). The X or Esc closes it. The title bar shows the version and, in a built app, the commit it was built from (`v1.1.0 (b5b2704)`): quote it when reporting a problem.
 - Consecutive items with the same `"group"` share a line (`Chess: [ ] Knight [ ] King`). Items with `"count": N` inside a group are counters (`Outer 3/8`): click to add one, right-click to take one off. Clicking a finished counter also steps it back.
+- The **Red Box** row is hidden once the **Treasure Trove** floorplan is ticked: it is left out of the counts and is never the next step. Unticking the floorplan brings it back, with its tick.
 - **Ctrl+Q** quits.
 
 ## Timing

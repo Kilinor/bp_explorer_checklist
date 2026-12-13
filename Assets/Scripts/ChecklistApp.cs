@@ -86,6 +86,7 @@ namespace BPChecklist
         bool saveLost;             // neither progress.json nor its backup could be loaded: started empty
 
         readonly List<string> order = new List<string>();
+        readonly HashSet<string> hiddenIds = new HashSet<string>(); // rows hidden by RowVisibility; set by RefreshAll
         readonly Dictionary<string, ItemState> states = new Dictionary<string, ItemState>();
         readonly Dictionary<string, RowView> rows = new Dictionary<string, RowView>();
         readonly List<SectionView> sections = new List<SectionView>();
@@ -596,15 +597,21 @@ namespace BPChecklist
             if (changed) RefreshAll();
         }
 
-        // the first unfinished step the player can see: a collapsed section is passed over
+        // the first unfinished step the player can see: a collapsed section and a hidden row are passed over
         string FirstUndone()
         {
             foreach (var sv in sections)
             {
                 if (sv.collapsed) continue;
-                foreach (var id in sv.ids) if (!states[id].done) return id;
+                foreach (var id in sv.ids) if (!states[id].done && !hiddenIds.Contains(id)) return id;
             }
             return null;
+        }
+
+        bool IsDone(string id)
+        {
+            ItemState st;
+            return states.TryGetValue(id, out st) && st.done;
         }
 
         void ScrollTo(string id)
@@ -670,6 +677,9 @@ namespace BPChecklist
 
         void RefreshAll()
         {
+            hiddenIds.Clear();
+            foreach (var id in order)
+                if (RowVisibility.IsHidden(id, IsDone)) hiddenIds.Add(id);
             currentId = FirstUndone();
 
             // latest split = the finished step with the highest time; the one before it gives the segment length
@@ -679,7 +689,7 @@ namespace BPChecklist
             foreach (var id in order)
             {
                 var st = states[id];
-                if (!st.done) continue;
+                if (!st.done || hiddenIds.Contains(id)) continue;
                 done++;
                 lastDone = id;
                 if (st.time > 0f && st.time >= lastT) { prevT = lastT < 0f ? 0f : lastT; lastT = st.time; lastSplitId = id; }
@@ -699,7 +709,7 @@ namespace BPChecklist
                 bool isCurrent = id == currentId;
 
                 // stream view: hide finished rows, but keep the most recent one so it can still be unchecked
-                if (!rv.grouped) rv.rect.gameObject.SetActive(!compact || !st.done || id == lastDone);
+                if (!rv.grouped) rv.rect.gameObject.SetActive(!hiddenIds.Contains(id) && (!compact || !st.done || id == lastDone));
 
                 // a counter the save file ticked has no clicks counted, but is full
                 int count = st.done ? rv.counterMax : st.count;
@@ -733,16 +743,21 @@ namespace BPChecklist
                 bool show = !compact;
                 foreach (var gid in g.ids)
                     if (!states[gid].done || gid == lastDone) { show = true; break; }
-                g.rect.gameObject.SetActive(show);
+                bool allHidden = true;
+                foreach (var gid in g.ids)
+                    if (!hiddenIds.Contains(gid)) { allHidden = false; break; }
+                g.rect.gameObject.SetActive(show && !allHidden);
             }
 
             foreach (var sv in sections)
             {
-                int d = 0, visibleDone = 0;
+                int d = 0, visibleDone = 0, shown = 0;
                 float sectionEnd = 0f, unsplitEnd = 0f;
                 bool anyVisible = false;
                 foreach (var id in sv.ids)
                 {
+                    if (hiddenIds.Contains(id)) continue;
+                    shown++;
                     var st = states[id];
                     if (st.done) { d++; sectionEnd = Mathf.Max(sectionEnd, st.time); unsplitEnd = Mathf.Max(unsplitEnd, -st.time); }
                     if (rows[id].rect.gameObject.activeInHierarchy)
@@ -752,11 +767,11 @@ namespace BPChecklist
                     }
                 }
                 int hiddenDone = d - visibleDone;
-                bool complete = sv.ids.Count > 0 && d == sv.ids.Count;
+                bool complete = shown > 0 && d == shown;
 
                 sv.chevron.sprite = UiSprites.Get(sv.collapsed ? UiSprites.Icon.ChevronRight : UiSprites.Icon.ChevronDown);
                 // finished: when, unless no step has a split or one without was noticed with the clock past the last split
-                sv.headerRight.text = complete && sectionEnd > 0f && sectionEnd >= unsplitEnd ? FormatTime(sectionEnd, false) : d + "/" + sv.ids.Count;
+                sv.headerRight.text = complete && sectionEnd > 0f && sectionEnd >= unsplitEnd ? FormatTime(sectionEnd, false) : d + "/" + shown;
                 sv.headerRight.color = complete ? DoneColor : MutedColor;
                 sv.headerGo.SetActive(!compact || anyVisible || hiddenDone > 0);
 
@@ -771,7 +786,7 @@ namespace BPChecklist
             }
 
             // header: progress and the last split
-            int total = order.Count;
+            int total = order.Count - hiddenIds.Count;
             float frac = total > 0 ? (float)done / total : 0f;
             progressText.text = done + "/" + total + "  \u00b7  " + Mathf.RoundToInt(frac * 100f) + "%";
             barFill.anchorMax = new Vector2(frac, 1);
