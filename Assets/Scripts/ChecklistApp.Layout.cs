@@ -316,6 +316,18 @@ namespace BPChecklist
             groupLabel.fontStyle = FontStyle.Bold;
             groupLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
 
+            // a group with a note: name and note each on a line of their own, the boxes below them
+            string groupNote = null;
+            foreach (var item in members)
+                if (!string.IsNullOrEmpty(item.groupNote)) { groupNote = item.groupNote; break; }
+            if (groupNote != null)
+            {
+                groupLabel.gameObject.AddComponent<WrapFullLine>();
+                var noteLabel = NewText("GroupNote", groupRt, groupNote, 11, TextAnchor.MiddleLeft, MutedColor);
+                noteLabel.horizontalOverflow = HorizontalWrapMode.Wrap;
+                noteLabel.gameObject.AddComponent<WrapFullLine>();
+            }
+
             var gv = new GroupView { rect = groupRt };
             foreach (var item in members)
             {

@@ -39,7 +39,7 @@ The window is small (340 x 580 by default, resizable). Everything scales with it
 - **Controls:** one wide **Start / Pause / Resume** button (green / amber / green; after the trophy it reads **Finished** and does nothing until Reset), then icon buttons for **Next** (tick the current step), **Reset** (tap twice: it turns red and asks), the **view** toggle and **Settings**.
 - **Stream view** (view toggle) hides finished steps behind an "N completed" line (except the one you ticked last, so a mis-tick can be undone) and uses a pure black background for keying in OBS. The controls sit in a strip at the bottom you can crop out.
 - **Settings:** cards for the save file (slot picker, folder), the in-game timer, the stop screen watcher (switch, live preview, calibrate) and a danger zone (reset checklist, exit). The X or Esc closes it. The title bar shows the version and, in a built app, the commit it was built from (`v1.1.0 (b5b2704)`): quote it when reporting a problem.
-- Consecutive items with the same `"group"` share a line (`Chess: [ ] Knight [ ] King`). Items with `"count": N` inside a group are counters (`Outer 3/8`): click to add one, right-click to take one off. Clicking a finished counter also steps it back.
+- Consecutive items with the same `"group"` share a line (`Chess: [ ] Knight [ ] King`). A `"groupNote"` on one of them puts the group's name and that note on lines of their own above the boxes (as under *Studio Additions*). Items with `"count": N` inside a group are counters (`Outer 3/8`): click to add one, right-click to take one off. Clicking a finished counter also steps it back.
 - The **Red Box** row is hidden once the **Treasure Trove** floorplan is ticked: it is left out of the counts and is never the next step. Unticking the floorplan brings it back, with its tick.
 - **Ctrl+Q** quits.
 
@@ -55,7 +55,7 @@ Follows the speedrun.com rules for Blue Prince / Explorer%:
 
 ### Jr Explorer
 Settings > Category has **Explorer%** (the default) and **Jr Explorer**, shown together with the Explorer% sub-category choice. Like the sub-category it can be changed only before a run starts (or after a Reset). While Jr Explorer is selected:
-- the **Unlocks** section (Floorplans and Studio additions) is hidden; choosing Explorer% again brings it back, with its ticks;
+- the **Unlocks** section (Floorplans and Studio Additions) is hidden; choosing Explorer% again brings it back, with its ticks;
 - so are **Blackbridge**, **Red Box**, both **Microchips Found** boxes, the **Black** box under All drafted and **Explorer's Trophy**;
 - the **stop watcher never arms** (its Settings card says so; your Explorer% "Auto stop" setting is kept for when you switch back). The finish is manual: tick **Stop timer** to stop the clock;
 - the speedrun.com lookup (WR and PB) uses the Jr Explorer category on the "Blue Prince Category Extensions" game, with no sub-category; `runCategory` in `speedrun_com.json` holds the choice;
@@ -73,7 +73,7 @@ Reads the game's save (`MtHollyBlueprint.es3`) and auto-checks items that have a
 
 Each colour under *All drafted* ticks once the save has a draft of every room of that colour, studio additions, found floorplans and outer rooms included. The Aquarium counts for Blue only, Maid's Chamber for Red only and The Armory for Gold. Black is the Treasure Trove and the Throne Room (the Tomb is part of Outer). A `checklist.json` from an earlier version gets these rules, and the Black box after Red, when it is loaded, without being rewritten; a `"trigger"` you wrote on one of these boxes is kept.
 
-The *Classroom* box under *Studio additions* ticks once the save has `Classroom Added` true or a draft of the Classroom. In a `"trigger"`, `||` means one part is enough (`&&` binds tighter). A `checklist.json` from an earlier version gets this rule in place of its old one.
+The *Classroom* box under *Studio Additions* ticks once the save has `Classroom Added` true or a draft of the Classroom. In a `"trigger"`, `||` means one part is enough (`&&` binds tighter). A `checklist.json` from an earlier version gets this rule in place of its old one.
 
 Under *Microchips Found*, the *Bridge* box ticks once the save has `Microchip 1 Location` above 0, and the *Vase* box once it has `Vase2Break` true (Vase 2 holds the microchip). A `checklist.json` from an earlier version gets these rules the same way.
 

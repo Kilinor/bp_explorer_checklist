@@ -133,6 +133,7 @@ namespace BPChecklist
                 text = item.text,
                 note = JrStopNote,
                 group = item.group,
+                groupNote = item.groupNote,
                 count = item.count,
                 trigger = item.trigger
             };

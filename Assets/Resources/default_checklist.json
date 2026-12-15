@@ -201,49 +201,50 @@
         {
           "id": "add_dovecote",
           "text": "Dovecote",
-          "group": "Studio additions",
+          "group": "Studio Additions",
+          "groupNote": "Blessing of the Monk (77, *61, 45, 29, 13)",
           "trigger": "event:Dovecote_Added"
         },
         {
           "id": "add_kennel",
           "text": "Kennel",
-          "group": "Studio additions",
+          "group": "Studio Additions",
           "trigger": "event:Kennel_Added"
         },
         {
           "id": "add_casino",
           "text": "Casino",
-          "group": "Studio additions",
+          "group": "Studio Additions",
           "trigger": "event:Casino_Added"
         },
         {
           "id": "add_clocktower",
           "text": "Clock Tower",
-          "group": "Studio additions",
+          "group": "Studio Additions",
           "trigger": "event:Clocktower_Added"
         },
         {
           "id": "add_classroom",
           "text": "Classroom",
-          "group": "Studio additions",
+          "group": "Studio Additions",
           "trigger": "event:Classroom_Added || room:Classroom"
         },
         {
           "id": "add_solarium",
           "text": "Solarium",
-          "group": "Studio additions",
+          "group": "Studio Additions",
           "trigger": "event:Solarium_Added"
         },
         {
           "id": "add_vestibule",
           "text": "Vestibule",
-          "group": "Studio additions",
+          "group": "Studio Additions",
           "trigger": "event:Vestibule_Added"
         },
         {
           "id": "add_dormitory",
           "text": "Dormitory",
-          "group": "Studio additions",
+          "group": "Studio Additions",
           "trigger": "event:Dormitory_Added"
         }
       ]
