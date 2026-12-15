@@ -12,6 +12,7 @@ namespace BPChecklist
         public string text;    // what to do (short label when used inside a group)
         public string note;    // optional small grey subtitle (plain rows only)
         public string group;   // consecutive items with the same group share one line: "Chess: [ ] Knight [ ] King"
+        public string groupNote; // optional grey line under the group's name (the first one set in the group is shown)
         public int count;      // > 0 makes a counter inside a group: click to add one, e.g. "Outer 3/8"
         public string trigger; // optional auto-check rule, e.g. "event:Dovecote_Added" (see BPTrigger)
     }
@@ -99,6 +100,7 @@ namespace BPChecklist
             }
 
             if (black != null) AddAfter("rooms_red", black);
+            UpdateStudioGroup(builtIn);
             UpdateClassroomTrigger(builtIn);
             UpdateCartTrigger(builtIn);
         }
@@ -109,6 +111,28 @@ namespace BPChecklist
             ChecklistItem box = Find("req_tomb_cart"), current = builtIn.Find("req_tomb_cart");
             if (box == null || current == null) return;
             if (box.trigger == "field:MineCart>0" || box.trigger == "field:MineCart>0.34") box.trigger = current.trigger;
+        }
+
+        // the Studio additions line became "Studio Additions" with the Blessing of the Monk under it (#140): a checklist.json
+        // copied earlier gets both, unless the group was renamed in the file or already has a note
+        void UpdateStudioGroup(ChecklistDefinition builtIn)
+        {
+            ChecklistItem first = builtIn.Find("add_dovecote");
+            if (first == null || string.IsNullOrEmpty(first.group)) return;
+            bool noteSet = false;
+            ChecklistItem firstOld = null;
+            foreach (var sec in sections)
+            {
+                if (sec == null || sec.items == null) continue;
+                foreach (var item in sec.items)
+                {
+                    if (item == null || item.group != "Studio additions") continue;
+                    item.group = first.group;
+                    if (firstOld == null) firstOld = item;
+                    if (!string.IsNullOrEmpty(item.groupNote)) noteSet = true;
+                }
+            }
+            if (firstOld != null && !noteSet) firstOld.groupNote = first.groupNote;
         }
 
         // the Classroom box now ticks on a draft too: a checklist.json copied earlier has the old built-in rule

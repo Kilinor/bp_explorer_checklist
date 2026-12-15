@@ -6,6 +6,7 @@ namespace BPChecklist
     /// <summary>
     /// Lays children out left to right and wraps onto a new line when the row is full.
     /// Each child gets its preferred width/height; items on a line are vertically centred.
+    /// A child with a <see cref="WrapFullLine"/> gets a line of its own, as wide as the layout.
     /// </summary>
     public class WrapLayout : LayoutGroup
     {
@@ -61,13 +62,15 @@ namespace BPChecklist
             for (int i = 0; i < n; i++)
             {
                 var c = rectChildren[i];
-                float w = Mathf.Min(LayoutUtility.GetPreferredSize(c, 0), avail);
+                bool fullLine = c.GetComponent<WrapFullLine>() != null;
+                float w = fullLine ? avail : Mathf.Min(LayoutUtility.GetPreferredSize(c, 0), avail);
                 float h = LayoutUtility.GetPreferredSize(c, 1);
 
-                if (x > 0f && x + w > avail + 0.01f) { cur++; x = 0f; }
+                if (x > 0f && (fullLine || x + w > avail + 0.01f)) { cur++; x = 0f; }
 
                 bufX[i] = x; bufW[i] = w; bufH[i] = h; bufLine[i] = cur;
                 x += w + spacingX;
+                if (fullLine) x = avail + 1f; // the next child starts a new line
             }
 
             int lines = cur + 1;

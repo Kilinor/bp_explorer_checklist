@@ -173,6 +173,48 @@ namespace BPChecklist.Tests
             Assert.AreEqual(written, definition.sections[0].items[0].trigger);
         }
 
+        const string MonkNote = "Blessing of the Monk (77, *61, 45, 29, 13)";
+
+        [Test]
+        public void The_Studio_Group_Is_Named_With_The_Monk_Note_Under_It()
+        {
+            var builtIn = BuiltIn();
+            var studio = builtIn.sections.SelectMany(section => section.items).Where(item => item.id.StartsWith("add_")).ToList();
+            Assert.AreEqual(8, studio.Count);
+            Assert.IsTrue(studio.All(item => item.group == "Studio Additions"));
+            Assert.AreEqual(MonkNote, studio[0].groupNote);
+        }
+
+        [Test]
+        public void An_Older_Studio_Group_Gets_The_New_Name_And_The_Note()
+        {
+            var definition = Definition(
+                new ChecklistItem { id = "add_dovecote", group = "Studio additions" },
+                new ChecklistItem { id = "add_kennel", group = "Studio additions" });
+
+            definition.FillRoomTriggers(BuiltIn());
+
+            Assert.IsTrue(definition.sections[0].items.All(item => item.group == "Studio Additions"));
+            Assert.AreEqual(MonkNote, definition.sections[0].items[0].groupNote);
+            Assert.IsNull(definition.sections[0].items[1].groupNote);
+        }
+
+        [Test]
+        public void A_Renamed_Studio_Group_Or_Its_Own_Note_Is_Kept()
+        {
+            var renamed = Definition(new ChecklistItem { id = "add_dovecote", group = "Additions" });
+            renamed.FillRoomTriggers(BuiltIn());
+            Assert.AreEqual("Additions", renamed.sections[0].items[0].group);
+            Assert.IsNull(renamed.sections[0].items[0].groupNote);
+
+            var ownNote = Definition(
+                new ChecklistItem { id = "add_dovecote", group = "Studio additions" },
+                new ChecklistItem { id = "add_kennel", group = "Studio additions", groupNote = "my note" });
+            ownNote.FillRoomTriggers(BuiltIn());
+            Assert.IsNull(ownNote.sections[0].items[0].groupNote);
+            Assert.AreEqual("my note", ownNote.sections[0].items[1].groupNote);
+        }
+
         [Test]
         public void Other_Items_Without_A_Trigger_Are_Left_Alone()
         {
