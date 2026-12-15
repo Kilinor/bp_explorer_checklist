@@ -29,8 +29,8 @@ namespace BPChecklist
         const float PreviewHeight = 60f;
 
         GameObject settingsGo;
-        Text settingsInfo, igtInfo, srcInfo;
-        SwitchUi igtSwitch, srcSwitch;
+        Text settingsInfo, igtInfo, srcInfo, debugInfo;
+        SwitchUi igtSwitch, srcSwitch, debugSwitch;
         ButtonUi defaultResetBtn, clearPbBtn;
         bool defaultResetArmed, clearPbArmed;
         float defaultResetArmedUntil, clearPbArmedUntil;
@@ -50,6 +50,8 @@ namespace BPChecklist
             igtSwitch = null;
             srcInfo = null;
             srcSwitch = null;
+            debugInfo = null;
+            debugSwitch = null;
             defaultResetBtn = null;
             defaultResetArmed = false;
             clearPbBtn = null;
@@ -118,6 +120,7 @@ namespace BPChecklist
             BuildSpeedrunComCard(body);
             if (AutoStop) BuildWatcherCard(body, "Stop watcher", "Stop when the trophy vanishes from the table (seen via the award title, back-dated)", "Auto stop", stopWatcher);
             else BuildStopWatcherOffCard(body);
+            BuildDebugCard(body);
             BuildDangerCard(body);
         }
 
@@ -412,6 +415,41 @@ namespace BPChecklist
             watcherUis.Add(ui);
         }
 
+        // debug mode: a decrypted text copy of the save for each in-game day, in the working folder (#143)
+        void BuildDebugCard(Transform body)
+        {
+            var card = NewCard(body, "Debug");
+            NewText("DebugNote", card, "Keeps a decrypted text copy of the save file for each in-game day, for finding save "
+                    + "fields or reporting a problem. Files are named date_slot_day.", 11, TextAnchor.UpperLeft, MutedColor);
+            debugSwitch = NewSwitch(card, "Debug mode", monitor.DebugMode, () =>
+            {
+                monitor.SetDebugMode(!monitor.DebugMode);
+                SetSwitch(debugSwitch, monitor.DebugMode);
+            });
+
+            NewText("WorkDirLabel", card, "Working folder (empty = save_backups in the data folder)", 11, TextAnchor.MiddleLeft, MutedColor);
+            var row = NewRect("WorkDirRow", card);
+            var hlg = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hlg.spacing = 6;
+            hlg.childControlWidth = hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = false;
+            hlg.childForceExpandHeight = true;
+            var rowLe = row.gameObject.AddComponent<LayoutElement>();
+            rowLe.minHeight = rowLe.preferredHeight = 32;
+            var input = NewInputField(row, monitor.WorkingDirectory, "(default)");
+            var apply = NewButton(row, "Apply", AccentFillColor, () => monitor.SetWorkingDirectory(input.text), 12);
+            apply.layout.minWidth = 64f;
+
+            debugInfo = NewText("DebugInfo", card, DebugInfoText(), 11, TextAnchor.UpperLeft, MutedColor);
+        }
+
+        string DebugInfoText()
+        {
+            if (!monitor.DebugMode) return "Off";
+            return (string.IsNullOrEmpty(monitor.DebugStatus) ? "On: the next save read is copied" : monitor.DebugStatus)
+                   + "\nFolder: " + monitor.BackupFolder;
+        }
+
         void BuildDangerCard(Transform body)
         {
             var card = NewCard(body, "Danger zone");
@@ -520,6 +558,7 @@ namespace BPChecklist
             if (settingsInfo != null && monitor != null) settingsInfo.text = SettingsInfoText();
             if (igtInfo != null && igt != null) igtInfo.text = igt.Status;
             if (srcInfo != null && src != null) srcInfo.text = SpeedrunComInfoText();
+            if (debugInfo != null && monitor != null) debugInfo.text = DebugInfoText();
 
             foreach (var ui in watcherUis)
             {

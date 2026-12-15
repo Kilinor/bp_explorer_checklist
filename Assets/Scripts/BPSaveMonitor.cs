@@ -19,6 +19,8 @@ namespace BPChecklist
     ///   save_fields.txt      every field / room count found in the last read (use it to find field names)
     ///   event_map.txt        which BPEvent values resolve to a save field, and which are currently true
     ///   events_log.txt       timestamped log of events that flipped to true while the app was running
+    /// Debug mode (Settings) also writes a decrypted text copy of the save for each in-game day to the working folder
+    /// (empty = save_backups in the data folder); see SaveBackup.
     /// </summary>
     public class BPSaveMonitor : MonoBehaviour
     {
@@ -31,6 +33,8 @@ namespace BPChecklist
             public string password = "";        // empty = built-in Steam password
             public bool useLargestFileInFolder = false; // Game Pass-style layouts (untested)
             public float pollSeconds = 1f;
+            public bool debugMode = false;      // keep a decrypted text copy of the save for each in-game day
+            public string workingDirectory = ""; // where debug files go; empty = save_backups in the data folder
         }
 
         [Serializable] class AliasEntry { public string eventName; public string spec; }
@@ -44,6 +48,12 @@ namespace BPChecklist
         public int Slot { get { return settings.slot; } }
         public string SaveDirectoryOverride { get { return settings.saveDirectory ?? ""; } }
         public string SlotKey { get { return settings.slot <= 1 ? "BluePrint" : "BluePrint" + settings.slot; } }
+
+        public bool DebugMode { get { return settings.debugMode; } }
+        public string WorkingDirectory { get { return settings.workingDirectory ?? ""; } }
+        public string BackupFolder { get { return SaveBackup.Folder(settings.workingDirectory, dataDir); } }
+        /// <summary>Debug mode's last backup, or why it failed; empty while it is off.</summary>
+        public string DebugStatus { get; private set; }
 
         static string[] eventNames;
 
@@ -61,6 +71,7 @@ namespace BPChecklist
         volatile bool reading;
         BPSnapshot pending;
         string pendingError;
+        string pendingBackup;     // debug mode: the last backup's result, from the worker
 
         // ------------------------------------------------------------------ lifecycle
 
@@ -87,11 +98,14 @@ namespace BPChecklist
         {
             BPSnapshot snap = null;
             string error = null;
+            string backup = null;
             lock (gate)
             {
                 snap = pending; pending = null;
                 error = pendingError; pendingError = null;
+                backup = pendingBackup; pendingBackup = null;
             }
+            if (backup != null) DebugStatus = backup;
 
             if (snap != null && !string.Equals(snap.slotKey, SlotKey, StringComparison.OrdinalIgnoreCase)) snap = null;
 
@@ -136,6 +150,30 @@ namespace BPChecklist
             Status = "Autotrack: checking save folder...";
             SaveSettings();
             forceReload = true;
+        }
+
+        /// <summary>Debug mode on/off. Turning it on backs up the current save straight away. Saved to autotrack.json.</summary>
+        public void SetDebugMode(bool on)
+        {
+            if (on == settings.debugMode) return;
+            settings.debugMode = on;
+            DebugStatus = on ? "Debug: backing up the current save..." : "";
+            SaveSettings();
+            if (on) forceReload = true;
+        }
+
+        /// <summary>The folder debug files go to (empty = save_backups in the data folder). Saved to autotrack.json.</summary>
+        public void SetWorkingDirectory(string directory)
+        {
+            directory = (directory ?? "").Trim().Trim('"').Trim();
+            if (directory == (settings.workingDirectory ?? "")) return;
+            settings.workingDirectory = directory;
+            SaveSettings();
+            if (settings.debugMode)
+            {
+                DebugStatus = "Debug: backing up to the new folder...";
+                forceReload = true;
+            }
         }
 
         void SaveSettings()
@@ -199,6 +237,8 @@ namespace BPChecklist
             reading = true;
             string password = string.IsNullOrEmpty(settings.password) ? BPSaveReader.DefaultPassword : settings.password;
             string slotKey = SlotKey;
+            bool backup = settings.debugMode;
+            string backupFolder = BackupFolder;
 
             Task.Run(() =>
             {
@@ -206,13 +246,14 @@ namespace BPChecklist
                 {
                     Thread.Sleep(300); // let the game finish writing
                     BPSnapshot snap = null;
+                    string plain = null;
                     Exception last = null;
                     for (int attempt = 0; attempt < 3 && snap == null; attempt++)
                     {
                         try
                         {
                             byte[] raw = BPSaveReader.ReadAllShared(path);
-                            string plain = BPSaveReader.Decrypt(raw, password);
+                            plain = BPSaveReader.Decrypt(raw, password);
                             snap = BPSaveReader.Parse(plain, slotKey, writeUtc);
                         }
                         catch (Exception e)
@@ -221,10 +262,21 @@ namespace BPChecklist
                             Thread.Sleep(300);
                         }
                     }
+                    string backupResult = null;
+                    if (backup && snap != null)
+                    {
+                        try
+                        {
+                            string file = SaveBackup.Write(backupFolder, writeUtc.ToLocalTime(), slotKey, snap.day, plain);
+                            backupResult = "Debug: day " + snap.day + " saved to " + file;
+                        }
+                        catch (Exception e) { backupResult = "Debug: could not write the backup - " + e.Message; }
+                    }
                     lock (gate)
                     {
                         if (snap != null) pending = snap;
                         else pendingError = last != null ? last.Message : "unknown error";
+                        if (backupResult != null) pendingBackup = backupResult;
                     }
                 }
                 finally

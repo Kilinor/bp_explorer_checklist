@@ -95,6 +95,8 @@ To update, replace the app's folder with the new version's: your data is kept.
 
 If `checklist.json` can't be read or has no items, the header shows "Bad checklist" and nothing is written to `progress.json` until the file is fixed and the app restarted. Saved ticks whose id is not in `checklist.json` (a misspelt key, say) stay in `progress.json` and come back when the item does; Reset clears them.
 
+**Debug mode** (Settings > Debug): keeps a decrypted text copy of the save file for each in-game day (the game saves at the end of each day), named like `2026-12-15_BluePrint3_day007.txt`; a second read of the same day replaces that day's file. They go to the working folder set there, or `save_backups` in the data folder when it is empty. Both are kept in `autotrack.json` (`debugMode`, `workingDirectory`). The copies are never deleted by the app, so turn it off when you are done.
+
 Created in the data folder (see *Your data*) on first run: `checklist.json`, `progress.json`, `autotrack.json`, `event_aliases.json`, `watch_stop.json`, `igt.json`, `speedrun_com.json`, `speedrun_com_cache.json`, plus diagnostics `save_fields.txt`, `event_map.txt`, `events_log.txt`, `igt_log.txt`. In `igt.json`, an empty `processName` or `className`, or a `timerOffset` of 0, means the value built into the app (so does a default saved there by an earlier version).
 
 `progress.json` and `pb.json` are written to a temporary file first, and the previous version is kept as `.bak`. If one is damaged or missing, the `.bak` is loaded and the damaged file is kept as `.corrupt`.
