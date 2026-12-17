@@ -109,6 +109,7 @@ namespace BPChecklist
         readonly FrameRatePolicy frameRate = new FrameRatePolicy();
         float nextMinimisedPoll;
         const float MinimisedPollSeconds = 0.5f;
+        readonly LiveSegmentText liveSegment = new LiveSegmentText();
         System.Diagnostics.Stopwatch rtaClock;   // running segment of the real-time clock (null while stopped/paused)
         PbFile pbFile;             // pb.json
         PersonalBest pb { get { return pbFile.Best; } }   // best finished run (null = none yet, or unknown)
@@ -722,6 +723,7 @@ namespace BPChecklist
                 else if (st.time > prevT) prevT = st.time;
             }
             segmentStart = lastT < 0f ? 0f : lastT;
+            liveSegment.Reset();   // the loop below rewrites every split text
 
             // stream view keeps the step ticked last; once that is unticked or reset, the last finished one in list order
             ItemState ticked;
@@ -838,8 +840,9 @@ namespace BPChecklist
             RowView rv;
             if (currentId == null || !rows.TryGetValue(currentId, out rv) || rv.split == null) return;
             bool show = running || RunTime > 0.01f;
-            string text = show ? "+" + FormatTime(Mathf.Max(0f, RunTime - segmentStart), false) : "";
-            if (rv.split.text != text) rv.split.text = text;
+            // whole seconds only: rebuild the text when the second (or the row) changes, not every frame
+            string text = liveSegment.Next(rv, show, Mathf.Max(0f, RunTime - segmentStart), t => FormatTime(t, false));
+            if (text != null) rv.split.text = text;
         }
 
         // speedrun.com times Blue Prince in real time (RTA), so the big timer and the splits are RTA.
