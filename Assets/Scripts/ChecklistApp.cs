@@ -106,6 +106,9 @@ namespace BPChecklist
         ButtonUi startBtn, resetBtn, viewBtn;
         string currentId;          // first unfinished step; its split column counts the segment live
         float segmentStart;        // run time of the latest split
+        readonly FrameRatePolicy frameRate = new FrameRatePolicy();
+        float nextMinimisedPoll;
+        const float MinimisedPollSeconds = 0.5f;
         System.Diagnostics.Stopwatch rtaClock;   // running segment of the real-time clock (null while stopped/paused)
         PbFile pbFile;             // pb.json
         PersonalBest pb { get { return pbFile.Best; } }   // best finished run (null = none yet, or unknown)
@@ -190,6 +193,13 @@ namespace BPChecklist
         void Update()
         {
             if (QuitPressed()) { QuitApp(); return; }
+#if !UNITY_EDITOR
+            if (Time.unscaledTime >= nextMinimisedPoll)
+            {
+                nextMinimisedPoll = Time.unscaledTime + MinimisedPollSeconds;
+                UpdateFrameRate(MinimisedWindow.IsMinimised(Time.unscaledTime));
+            }
+#endif
             if (settingsGo != null && EscapePressed()) CloseSettings();
 
             if (running)
@@ -219,6 +229,13 @@ namespace BPChecklist
             }
 
             UpdateStatusLine();
+        }
+
+        // a minimised window needs no 60 fps; being unfocused is not minimised (it can still be seen next to the game)
+        void UpdateFrameRate(bool minimised)
+        {
+            int rate;
+            if (frameRate.Update(minimised, out rate)) Application.targetFrameRate = rate;
         }
 
         void OnApplicationPause(bool paused) { if (paused) Save(); }
