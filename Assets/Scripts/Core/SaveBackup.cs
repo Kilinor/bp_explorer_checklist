@@ -31,10 +31,7 @@ namespace BPChecklist
         {
             Directory.CreateDirectory(folder);
             string path = Path.Combine(folder, FileName(saveWriteLocal, slotKey, day));
-            string tmp = path + ".tmp";
-            File.WriteAllText(tmp, decrypted ?? "");
-            if (File.Exists(path)) File.Delete(path);
-            File.Move(tmp, path);
+            SafeFile.WriteAllText(path, decrypted ?? "", false);   // replaced in one step: a crash keeps the older copy
             return path;
         }
     }

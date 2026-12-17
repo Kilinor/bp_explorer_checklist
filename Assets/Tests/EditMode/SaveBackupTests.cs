@@ -48,7 +48,17 @@ namespace BPChecklist.Tests
 
             Assert.AreEqual(first, again);
             Assert.AreEqual("{\"day\":2,\"a\":2}", File.ReadAllText(first));
-            Assert.AreEqual(2, Directory.GetFiles(dir).Length);   // day 2 and day 3, no .tmp left behind
+            Assert.AreEqual(2, Directory.GetFiles(dir).Length);   // day 2 and day 3, no .tmp or .bak left behind
+        }
+
+        [Test]
+        public void A_Write_That_Fails_Keeps_The_Earlier_Copy_Of_The_Day()
+        {
+            var when = new DateTime(2026, 12, 15, 18, 40, 0);
+            string path = SaveBackup.Write(dir, when, "BluePrint3", 2, "first");
+            Directory.CreateDirectory(path + ".tmp");   // the temp file can't be created
+            Assert.Catch(() => SaveBackup.Write(dir, when, "BluePrint3", 2, "second"));
+            Assert.AreEqual("first", File.ReadAllText(path));
         }
     }
 }

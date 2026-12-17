@@ -46,6 +46,26 @@ namespace BPChecklist.Tests
         }
 
         [Test]
+        public void Bytes_Are_Written_The_Same_Way()
+        {
+            SafeFile.WriteAllBytes(path, new byte[] { 1, 2, 3 });
+            SafeFile.WriteAllBytes(path, new byte[] { 4, 5 });
+            CollectionAssert.AreEqual(new byte[] { 4, 5 }, File.ReadAllBytes(path));
+            CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, File.ReadAllBytes(bak));
+            Assert.IsFalse(File.Exists(path + ".tmp"));
+        }
+
+        [Test]
+        public void Without_A_Backup_The_File_Is_Still_Replaced_In_One_Step()
+        {
+            SafeFile.WriteAllText(path, "one", false);
+            SafeFile.WriteAllText(path, "two", false);
+            Assert.AreEqual("two", File.ReadAllText(path));
+            Assert.IsFalse(File.Exists(bak));
+            Assert.IsFalse(File.Exists(path + ".tmp"));
+        }
+
+        [Test]
         public void Failed_Write_Leaves_The_File_Intact()
         {
             File.WriteAllText(path, "old");

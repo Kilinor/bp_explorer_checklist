@@ -12,16 +12,21 @@ namespace BPChecklist
         public static string BackupPath(string path) { return path + ".bak"; }
         public static string TempPath(string path) { return path + ".tmp"; }
 
-        public static void WriteAllText(string path, string text)
+        /// <param name="keepBackup">False for files that are rewritten as a whole and not read back with a .bak (the previous version is then dropped).</param>
+        public static void WriteAllText(string path, string text, bool keepBackup = true)
+        {
+            WriteAllBytes(path, new UTF8Encoding(false).GetBytes(text), keepBackup);
+        }
+
+        public static void WriteAllBytes(string path, byte[] bytes, bool keepBackup = true)
         {
             string tmp = TempPath(path);
-            byte[] bytes = new UTF8Encoding(false).GetBytes(text);
             using (var stream = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
             {
                 stream.Write(bytes, 0, bytes.Length);
                 stream.Flush(true);
             }
-            if (File.Exists(path)) File.Replace(tmp, path, BackupPath(path));
+            if (File.Exists(path)) File.Replace(tmp, path, keepBackup ? BackupPath(path) : null);
             else File.Move(tmp, path);
         }
 
