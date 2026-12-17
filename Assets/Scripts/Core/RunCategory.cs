@@ -33,6 +33,40 @@ namespace BPChecklist
             "req_perm_grotto", "req_redbox", "req_chip_bridge", "req_chip_vase", "rooms_black", "fin_trophy"
         };
 
+        /// <summary>
+        /// The 16 rooms a Jr Explorer run is not asked to draft: the found floorplans and the Drafting Studio additions
+        /// (speedrun.com, Blue Prince Category Extensions, "Jr. Explorer"). The "All drafted" boxes do not wait for them.
+        /// </summary>
+        static readonly string[] JrExcludedRooms =
+        {
+            "Conservatory", "Planetarium", "Lost & Found", "Treasure Trove", "Throne Room", "Mechanarium", "Tunnel",
+            "Closed Exhibit", "Dovecote", "The Kennel", "Casino", "Clock Tower", "Classroom", "Solarium", "Vestibule",
+            "Dormitory"
+        };
+
+        /// <summary>Whether a Jr Explorer run is not asked to draft this room.</summary>
+        public static bool IsJrExcludedRoom(string room)
+        {
+            return Array.IndexOf(JrExcludedRooms, (room ?? "").Trim()) >= 0;
+        }
+
+        /// <summary>
+        /// A rooms box's trigger as Jr Explorer evaluates it: "room:A && room:B ..." less the excluded rooms. Any other
+        /// kind of trigger is left as it is.
+        /// </summary>
+        public static string JrRoomTrigger(string trigger)
+        {
+            if (string.IsNullOrEmpty(trigger) || trigger.Contains("||")) return trigger;
+            var kept = new List<string>();
+            foreach (string part in trigger.Split(new[] { "&&" }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string t = part.Trim();
+                if (t.StartsWith("room:", StringComparison.OrdinalIgnoreCase) && IsJrExcludedRoom(t.Substring(5))) continue;
+                if (t.Length > 0) kept.Add(t);
+            }
+            return string.Join(" && ", kept.ToArray());
+        }
+
         /// <summary>The id of the Finish row "Stop timer" (the row the stop watcher ticks).</summary>
         public const string StopItemId = "fin_stop";
 
@@ -119,9 +153,31 @@ namespace BPChecklist
             foreach (var item in sec.items)
             {
                 if (item != null && HidesItem(category, item.id)) continue;
-                items.Add(item != null && item.id == StopItemId ? WithStopNote(item) : item);
+                if (item != null && item.id == StopItemId) items.Add(WithStopNote(item));
+                else if (item != null && IsRoomsBox(item)) items.Add(WithTrigger(item, JrRoomTrigger(item.trigger)));
+                else items.Add(item);
             }
             return new ChecklistSection { title = sec.title, collapseOnStart = sec.collapseOnStart, items = items };
+        }
+
+        // the "All drafted" boxes: rooms_blue ... rooms_outer
+        static bool IsRoomsBox(ChecklistItem item)
+        {
+            return item.id != null && item.id.StartsWith("rooms_", StringComparison.Ordinal);
+        }
+
+        static ChecklistItem WithTrigger(ChecklistItem item, string trigger)
+        {
+            return new ChecklistItem
+            {
+                id = item.id,
+                text = item.text,
+                note = item.note,
+                group = item.group,
+                groupNote = item.groupNote,
+                count = item.count,
+                trigger = trigger
+            };
         }
 
         /// <summary>A copy of the Stop timer row that says it is finished by hand.</summary>
