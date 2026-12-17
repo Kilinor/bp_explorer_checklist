@@ -34,6 +34,27 @@ Keyboard shortcuts work with either input backend. To move off the legacy Input 
 ## Tests
 Edit-mode tests live in `Assets/Tests/EditMode` (Window > General > Test Runner > EditMode). The pure logic (`BPTrigger`, `BPSaveReader`, models) is in the `BPChecklist.Core` assembly so it can be tested.
 
+## End-to-end check
+`tools/e2e.sh` runs the whole chain on the checkout it is in (run it on a fix branch before opening the pull request, with the Unity editor closed on that checkout). Each stage has its own log, a time limit and a PASS/FAIL line; the first failure stops the run (exit 1) and prints the end of that stage's log.
+
+| Stage | What it does | Fails when |
+| --- | --- | --- |
+| 1 compile | batchmode open | any `error CS` in the log |
+| 2 editmode | `-runTests -testPlatform EditMode` under `xvfb-run` (adds the Test Framework with `tools/unity_doctor.py --fix --tests` if missing, and restores `Packages/` afterwards) | `results.xml` missing, 0 tests or any failure; prints passed/failed/total |
+| 3 build | `-buildLinux64Player` and `-buildWindows64Player`, as in *Making a release* | either build fails or its executable is missing |
+| 4 run-linux | the Linux player on a private Xvfb with a scratch `HOME` for ~60 s, one simulated click on the first checklist row, then it is stopped | it exits early, Player.log has an exception/crash line, or the ticked row is not in `progress.json` |
+| 5 run-win | the same for the `.exe` under Wine in a scratch `WINEPREFIX` (Player.log is found under the prefix's `AppData/LocalLow`) | same checks |
+
+```
+tools/e2e.sh                  # all five stages
+tools/e2e.sh --quick          # stages 1-2 only
+tools/e2e.sh --skip-windows   # no Windows build, no Wine run
+tools/e2e.sh --keep           # keep builds, scratch HOME and Wine prefix (default: delete them, keep the logs)
+```
+Logs and `summary.txt` go to `~/.cache/bp_e2e/run-<time>/` (not `/tmp`, a small tmpfs). Needs Xvfb, `xvfb-run`, Python 3, Wine (stage 5) and, for the simulated click, `python3-xlib` (without it the click is skipped, said so in the PASS line, and the check falls back to "the app wrote its data files"). Time limits can be raised with `E2E_T_COMPILE`, `E2E_T_TESTS`, `E2E_T_BUILD`, `E2E_T_RUN`. The script only ever kills the process groups and the Xvfb it started, by PID, and asks Wine to stop the servers of its own prefix; it never kills by name.
+
+**What Wine can and cannot tell you.** Stage 5 shows that the Windows build starts, loads, draws, takes input and saves, with no managed exceptions. It is not a test of the Windows-only features: the `user32` window calls (always-on-top, window position, minimise detection) are Wine's emulation, not Windows, and the in-game-timer memory reader (`IgtReader`, `MonoClassReader`) needs the real `BLUE PRINCE.exe` process, so neither is valid under Wine. A pass in stage 5 does not clear them; check those on Windows.
+
 ## After a game update
 The app looks the timer up by name on every launch (no fixed addresses or byte signatures), so fields that only move need nothing. A renamed class or timer field, or a timer that is no longer a float, shows as `IGT error` (a renamed class only once a run has been timed for a minute). Other changes may show no error: a renamed process just shows `Waiting for game`, and if `Active` is renamed and no similar name is left, the first static field is taken instead (check the name on the `static ... at +0x` line in `igt_log.txt`). Start the run by hand meanwhile. What it depends on:
 
