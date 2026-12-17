@@ -103,6 +103,21 @@ namespace BPChecklist
             UpdateStudioGroup(builtIn);
             UpdateClassroomTrigger(builtIn);
             UpdateCartTrigger(builtIn);
+            AddMonkRow(builtIn);
+        }
+
+        // a checklist.json copied before the Monk Drafting Studio entry (#154) gets it at the end of its Tasks section;
+        // does nothing if the file already has the row or has no Tasks section
+        void AddMonkRow(ChecklistDefinition builtIn)
+        {
+            ChecklistItem row = builtIn.Find(MonkStudio.RowId);
+            if (row == null || Find(MonkStudio.RowId) != null) return;
+            foreach (var sec in sections)
+            {
+                if (sec == null || sec.items == null || !string.Equals((sec.title ?? "").Trim(), "Tasks", StringComparison.OrdinalIgnoreCase)) continue;
+                sec.items.Add(new ChecklistItem { id = row.id, text = row.text });
+                return;
+            }
         }
 
         // the cart rule was "field:MineCart>0" first, then "field:MineCart>0.34": both set the line too low (#118, #130)

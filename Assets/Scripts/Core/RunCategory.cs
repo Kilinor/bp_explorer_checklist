@@ -26,11 +26,13 @@ namespace BPChecklist
 
         /// <summary>
         /// Rows Jr Explorer leaves out of the other sections (ids): Blackbridge, the Red Box, both microchips, the
-        /// Black rooms and the Explorer's Trophy.
+        /// Black rooms, the Explorer's Trophy and the Monk Drafting Studio (it follows the Studio additions, which are
+        /// left out).
         /// </summary>
         static readonly string[] JrHiddenItems =
         {
-            "req_perm_grotto", "req_redbox", "req_chip_bridge", "req_chip_vase", "rooms_black", "fin_trophy"
+            "req_perm_grotto", "req_redbox", "req_chip_bridge", "req_chip_vase", "rooms_black", "fin_trophy",
+            MonkStudio.RowId
         };
 
         /// <summary>

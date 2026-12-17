@@ -144,6 +144,10 @@
           "text": "Sauna",
           "group": "Pool",
           "trigger": "room:Sauna"
+        },
+        {
+          "id": "info_monk_studio",
+          "text": "Monk Drafting Studio"
         }
       ]
     },
