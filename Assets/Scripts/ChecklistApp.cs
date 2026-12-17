@@ -135,8 +135,18 @@ namespace BPChecklist
 
         // ------------------------------------------------------------------ lifecycle
 
+        InstanceLock instanceLock;    // held for the life of the process: one tracker per data folder (#149)
+
         void Awake()
         {
+            // a second copy would load the same progress.json and overwrite the first one's ticks: give way instead
+            if (InstanceLock.TryAcquire(Application.persistentDataPath, out instanceLock) == LockResult.AlreadyRunning)
+            {
+                gameObject.AddComponent<AlreadyRunningNotice>();
+                enabled = false;    // no Start, no Update; nothing of the app is built or written
+                return;
+            }
+
             Application.runInBackground = true; // keep timing while the game has focus
             InitWindow();
             src = gameObject.AddComponent<SpeedrunComClient>();
@@ -223,7 +233,11 @@ namespace BPChecklist
 
         void OnApplicationPause(bool paused) { if (paused) Save(); }
         void OnApplicationFocus(bool focus) { if (!focus) Save(); }
-        void OnApplicationQuit() { Save(); }
+        void OnApplicationQuit()
+        {
+            Save();
+            if (instanceLock != null) { instanceLock.Dispose(); instanceLock = null; }
+        }
 
         // ---- window + exit
 
