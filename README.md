@@ -62,6 +62,9 @@ Settings > Category has **Explorer%** (the default) and **Jr Explorer**, shown t
 - the speedrun.com lookup (WR and PB) uses the Jr Explorer category on the "Blue Prince Category Extensions" game, with no sub-category; `runCategory` in `speedrun_com.json` holds the choice;
 - the best run is kept apart, in `pb_jr_explorer.json`.
 
+### One copy at a time
+The checklist keeps an exclusive lock on `instance.lock` in its data folder while it runs. A second copy started against the same folder shows "already running" for three seconds and quits, instead of overwriting the first one's progress. The lock goes when the app ends, even after a crash; a leftover `instance.lock` file is harmless.
+
 ### Stop watcher
 **Stop: screen watcher** on the "THE EXPLORER'S TROPHY" title of the award screen. The moment that ends the run, the trophy vanishing from the table, can't be watched directly: the trophy sits in whichever room was drafted last. The award screen that follows always plays out the same way, so the watcher waits for its title to settle and the stop is back-dated by the gap between the two, **2.42 s** (`backdateSeconds` in `watch_stop.json`). Measured frame by frame on three run videos at 30 fps: 71 frames in the Morning Room, 74 in the Throne Room and 73 in the Vestibule (the differences come from how long the shrinking trophy stays visible). 2.42 s is the average, and all three runs stop within about 0.05 s of the real frame.
 
