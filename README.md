@@ -57,6 +57,7 @@ Follows the speedrun.com rules for Blue Prince / Explorer%:
 Settings > Category has **Explorer%** (the default) and **Jr Explorer**, shown together with the Explorer% sub-category choice. Like the sub-category it can be changed only before a run starts (or after a Reset). While Jr Explorer is selected:
 - the **Unlocks** section (Floorplans and Studio Additions) is hidden; choosing Explorer% again brings it back, with its ticks;
 - so are **Blackbridge**, **Red Box**, both **Microchips Found** boxes, the **Black** box under All drafted and **Explorer's Trophy**;
+- the colours under **All drafted** do not wait for the 16 rooms a Jr Explorer run is not asked to draft (the found floorplans and the Studio additions: Conservatory, Planetarium, Lost & Found, Treasure Trove, Throne Room, Mechanarium, Tunnel, Closed Exhibit, Dovecote, The Kennel, Casino, Clock Tower, Classroom, Solarium, Vestibule, Dormitory); every other room still counts, the Outer rooms included;
 - the **stop watcher never arms** (its Settings card says so; your Explorer% "Auto stop" setting is kept for when you switch back). The finish is manual: tick **Stop timer** to stop the clock;
 - the speedrun.com lookup (WR and PB) uses the Jr Explorer category on the "Blue Prince Category Extensions" game, with no sub-category; `runCategory` in `speedrun_com.json` holds the choice;
 - the best run is kept apart, in `pb_jr_explorer.json`.
