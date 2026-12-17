@@ -56,7 +56,7 @@ Follows the speedrun.com rules for Blue Prince / Explorer%:
 ### Jr Explorer
 Settings > Category has **Explorer%** (the default) and **Jr Explorer**, shown together with the Explorer% sub-category choice. Like the sub-category it can be changed only before a run starts (or after a Reset). While Jr Explorer is selected:
 - the **Unlocks** section (Floorplans and Studio Additions) is hidden; choosing Explorer% again brings it back, with its ticks;
-- so are **Blackbridge**, **Red Box**, both **Microchips Found** boxes, the **Black** box under All drafted and **Explorer's Trophy**;
+- so are **Blackbridge**, **Red Box**, both **Microchips Found** boxes, the **Black** box under All drafted, **Explorer's Trophy** and **Monk Drafting Studio**;
 - the colours under **All drafted** do not wait for the 16 rooms a Jr Explorer run is not asked to draft (the found floorplans and the Studio additions: Conservatory, Planetarium, Lost & Found, Treasure Trove, Throne Room, Mechanarium, Tunnel, Closed Exhibit, Dovecote, The Kennel, Casino, Clock Tower, Classroom, Solarium, Vestibule, Dormitory); every other room still counts, the Outer rooms included;
 - the **stop watcher never arms** (its Settings card says so; your Explorer% "Auto stop" setting is kept for when you switch back). The finish is manual: tick **Stop timer** to stop the clock;
 - the speedrun.com lookup (WR and PB) uses the Jr Explorer category on the "Blue Prince Category Extensions" game, with no sub-category; `runCategory` in `speedrun_com.json` holds the choice;
@@ -82,6 +82,8 @@ The *Classroom* box under *Studio Additions* ticks once the save has `Classroom 
 Under *Microchips Found*, the *Bridge* box ticks once the save has `Microchip 1 Location` above 0, and the *Vase* box once it has `Vase2Break` true (Vase 2 holds the microchip). A `checklist.json` from an earlier version gets these rules the same way.
 
 The *Cart pulled* box under *Tomb* ticks once the save has `MineCart` at 0.45 or more (it is just over 0.5 once the doorway is clear; 0.33 means the cart has not been pulled yet). It is a decimal number: `field:Key>=N`, `field:Key<=N` and `field:Key>N` read decimals, and `N` may be one. A `checklist.json` from an earlier version gets this rule the same way, also when it still has an earlier one (`field:MineCart>0` or `field:MineCart>0.34`). The box changes only when the `MineCart` number changes: then it ticks or unticks to match the rule. While the number stays the same the box is left as it is, a tick or untick by hand included.
+
+*Monk Drafting Studio* (last under *Tasks*) is a note, not a step: it has no box, is not counted and is never the step to do next. It works out the days the Blessing of the Monk needs from the *Studio Additions* not yet ticked (ticked by the save or by hand): *Days Required* is the number left less one, and *Cost* follows the table (7 days 77, 6 days 61, 5 days 45, 4 days 29, 3, 2 and 1 days 13). With one left it says *No longer required*, and with all of them added the note is hidden. A `checklist.json` from an earlier version gets the note at the end of its *Tasks* section when it is loaded, without being rewritten.
 
 ## speedrun.com
 On start-up and every 30 minutes the app looks up the category's leaderboard on speedrun.com (API v1, read-only, no key needed): the world record, and your PB if you enter your speedrun.com name in Settings > speedrun.com. The last result is cached in `speedrun_com_cache.json`, so the header still has the numbers offline.

@@ -419,6 +419,12 @@ namespace BPChecklist
             toggle.SetIsOnWithoutNotify(states[item.id].done);
             string id = item.id;
             toggle.onValueChanged.AddListener(v => OnToggled(id, v));
+            if (id == MonkStudio.RowId)
+            {
+                // a note, not a step: nothing to tick (RefreshAll writes its text)
+                checkImg.transform.parent.gameObject.SetActive(false);
+                toggle.interactable = false;
+            }
 
             rows[item.id] = new RowView
             {

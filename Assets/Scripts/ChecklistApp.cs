@@ -630,9 +630,15 @@ namespace BPChecklist
             foreach (var sv in sections)
             {
                 if (sv.collapsed) continue;
-                foreach (var id in sv.ids) if (!states[id].done && !hiddenIds.Contains(id)) return id;
+                foreach (var id in sv.ids) if (!states[id].done && Counts(id)) return id;
             }
             return null;
+        }
+
+        // a hidden row and the Monk Drafting Studio note (#154) are not steps: left out of the counts, never the step to do next
+        bool Counts(string id)
+        {
+            return id != MonkStudio.RowId && !hiddenIds.Contains(id);
         }
 
         bool IsDone(string id)
@@ -707,6 +713,8 @@ namespace BPChecklist
             hiddenIds.Clear();
             foreach (var id in order)
                 if (RowVisibility.IsHidden(id, IsDone)) hiddenIds.Add(id);
+            int monkRemaining = MonkStudio.Remaining(MonkStudio.StudioIds(def), IsDone);
+            if (states.ContainsKey(MonkStudio.RowId) && !MonkStudio.IsShown(monkRemaining)) hiddenIds.Add(MonkStudio.RowId);
             currentId = FirstUndone();
 
             // latest split = the finished step with the highest time; the one before it gives the segment length
@@ -716,7 +724,7 @@ namespace BPChecklist
             foreach (var id in order)
             {
                 var st = states[id];
-                if (!st.done || hiddenIds.Contains(id)) continue;
+                if (!st.done || !Counts(id)) continue;
                 done++;
                 lastDone = id;
                 if (st.time > 0f && st.time >= lastT) { prevT = lastT < 0f ? 0f : lastT; lastT = st.time; lastSplitId = id; }
@@ -744,6 +752,7 @@ namespace BPChecklist
                 string label = rv.counterMax > 0 ? rv.baseText + "  " + count + "/" + rv.counterMax : rv.baseText;
                 if (rv.grouped && st.done && st.time > 0f)
                     label += " <size=10><color=#8A93A6>" + FormatTime(st.time, false) + "</color></size>";
+                if (id == MonkStudio.RowId) label = "<b>" + rv.name + "</b>  " + MonkStudio.Detail(monkRemaining);
                 rv.label.text = label;
                 rv.label.color = st.done ? MutedColor : TextColor;
 
@@ -785,9 +794,12 @@ namespace BPChecklist
                 foreach (var id in sv.ids)
                 {
                     if (hiddenIds.Contains(id)) continue;
-                    shown++;
                     var st = states[id];
-                    if (st.done) { d++; sectionEnd = Mathf.Max(sectionEnd, st.time); unsplitEnd = Mathf.Max(unsplitEnd, -st.time); }
+                    if (Counts(id))
+                    {
+                        shown++;
+                        if (st.done) { d++; sectionEnd = Mathf.Max(sectionEnd, st.time); unsplitEnd = Mathf.Max(unsplitEnd, -st.time); }
+                    }
                     if (rows[id].rect.gameObject.activeInHierarchy)
                     {
                         anyVisible = true;
@@ -814,7 +826,8 @@ namespace BPChecklist
             }
 
             // header: progress and the last split
-            int total = order.Count - hiddenIds.Count;
+            int total = 0;
+            foreach (var id in order) if (Counts(id)) total++;
             float frac = total > 0 ? (float)done / total : 0f;
             progressText.text = done + "/" + total + "  \u00b7  " + Mathf.RoundToInt(frac * 100f) + "%";
             barFill.anchorMax = new Vector2(frac, 1);

@@ -367,11 +367,12 @@ namespace BPChecklist.Tests
 
         static readonly string[] JrHiddenRows =
         {
-            "req_perm_grotto", "req_redbox", "req_chip_bridge", "req_chip_vase", "rooms_black", "fin_trophy"
+            "req_perm_grotto", "req_redbox", "req_chip_bridge", "req_chip_vase", "rooms_black", "fin_trophy",
+            "info_monk_studio"
         };
 
         [Test]
-        public void Jr_Explorer_Hides_Those_Six_Rows_And_No_Others_Outside_Unlocks()
+        public void Jr_Explorer_Hides_Those_Seven_Rows_And_No_Others_Outside_Unlocks()
         {
             var def = DefaultChecklist();
             var expected = Ids(def);
