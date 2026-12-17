@@ -178,7 +178,7 @@ namespace BPChecklist
 
         void SaveSettings()
         {
-            try { File.WriteAllText(Path.Combine(dataDir, "autotrack.json"), JsonUtility.ToJson(settings, true)); }
+            try { SafeFile.WriteAllText(Path.Combine(dataDir, "autotrack.json"), JsonUtility.ToJson(settings, true)); }
             catch (Exception e) { Debug.LogWarning("[BPChecklist] Could not save autotrack.json: " + e.Message); }
         }
 
@@ -392,7 +392,7 @@ namespace BPChecklist
                 }
                 else
                 {
-                    File.WriteAllText(path, JsonUtility.ToJson(defaults, true));
+                    SafeFile.WriteAllText(path, JsonUtility.ToJson(defaults, true));
                 }
             }
             catch (Exception e)

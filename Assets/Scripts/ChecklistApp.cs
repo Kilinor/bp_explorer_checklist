@@ -319,19 +319,12 @@ namespace BPChecklist
             string json = null;
             try
             {
-                if (File.Exists(defPath))
-                {
-                    json = File.ReadAllText(defPath);
-                }
-                else
+                // the editable copy; a missing or empty one (a torn write) is made again from the built-in checklist
+                json = DefinitionStore.ReadOrCreate(defPath, () =>
                 {
                     var asset = Resources.Load<TextAsset>("default_checklist");
-                    if (asset != null)
-                    {
-                        json = asset.text;
-                        File.WriteAllText(defPath, json); // editable copy
-                    }
-                }
+                    return asset != null ? asset.text : null;
+                });
                 if (!string.IsNullOrEmpty(json)) def = JsonUtility.FromJson<ChecklistDefinition>(json);
             }
             catch (System.Exception e)

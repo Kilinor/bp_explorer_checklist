@@ -286,7 +286,7 @@ namespace BPChecklist
 
         static void Save(string path, object o)
         {
-            try { File.WriteAllText(path, JsonUtility.ToJson(o, true)); }
+            try { SafeFile.WriteAllText(path, JsonUtility.ToJson(o, true)); }
             catch (Exception e) { Debug.LogWarning("[BPChecklist] Could not save " + Path.GetFileName(path) + ": " + e.Message); }
         }
     }

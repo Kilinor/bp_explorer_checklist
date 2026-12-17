@@ -603,11 +603,14 @@ namespace BPChecklist
         {
             try
             {
-                using (var bw = new BinaryWriter(File.Create(Path.Combine(dataDir, WatchName + "_ref.bin"))))
+                var bin = new MemoryStream();
+                using (var bw = new BinaryWriter(bin))
                 {
                     bw.Write(refW); bw.Write(refH);
                     for (int i = 0; i < refGray.Length; i++)
                         bw.Write((byte)Mathf.Clamp(Mathf.RoundToInt(refGray[i]), 0, 255));
+                    bw.Flush();
+                    SafeFile.WriteAllBytes(Path.Combine(dataDir, WatchName + "_ref.bin"), bin.ToArray());
                 }
                 var tex = new Texture2D(refW, refH, TextureFormat.RGBA32, false);
                 var px = new Color32[refW * refH];
@@ -619,7 +622,7 @@ namespace BPChecklist
                     }
                 tex.SetPixels32(px);
                 tex.Apply(false);
-                File.WriteAllBytes(Path.Combine(dataDir, WatchName + "_ref.png"), tex.EncodeToPNG());
+                SafeFile.WriteAllBytes(Path.Combine(dataDir, WatchName + "_ref.png"), tex.EncodeToPNG());
                 Destroy(tex);
             }
             catch (Exception e) { Debug.LogWarning("[BPChecklist] Could not save calibration: " + e.Message); }
