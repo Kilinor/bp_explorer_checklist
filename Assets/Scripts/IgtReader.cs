@@ -144,6 +144,8 @@ namespace BPChecklist
             long staticUsed = 0;
             DateTime nextScan = DateTime.MinValue, nextResolve = DateTime.MinValue;
             string lastClassKey = null, lastResolveState = null, lastMissingFields = null;
+            var plan = new IgtScanPlan();                  // when a repeat full pass over the memory can wait
+            int safetyRound = 0;                           // safety-net passes done while a class record is known
 
             try
             {
@@ -157,6 +159,7 @@ namespace BPChecklist
                             if (mem != null) { Log("game process ended"); mem.Dispose(); mem = null; }
                             names = null; classes = null; cls = null; offsetsKnown = false; staticUsed = 0;
                             lastClassKey = lastResolveState = lastMissingFields = null;
+                            plan.Reset(); safetyRound = 0;
                             ForgetProcess();
 
                             string err;
@@ -182,6 +185,7 @@ namespace BPChecklist
                             Log("--- search again (requested) ---");
                             names = null; classes = null; cls = null; offsetsKnown = false; staticUsed = 0;
                             lastClassKey = lastResolveState = lastMissingFields = null;
+                            plan.Reset(); safetyRound = 0;
                             nextScan = DateTime.MinValue;
                         }
 
@@ -189,6 +193,11 @@ namespace BPChecklist
                         if (names == null)
                         {
                             if (DateTime.UtcNow < nextScan) { Sleep(200, cancelled); continue; }
+                            // same memory layout as at the last empty pass: wait for the cap instead of reading it all again
+                            var layout = IgtScanPlan.Signature(mem);
+                            DateTime deferUntil;
+                            if (plan.CanDefer(layout, DateTime.UtcNow, out deferUntil)) { nextScan = deferUntil; continue; }
+
                             SetStatus(IgtState.Searching, "IGT: searching the game's memory...");
                             var sw = System.Diagnostics.Stopwatch.StartNew();
                             names = IgtDiscovery.FindBytes(mem, Encoding.ASCII.GetBytes(settings.className + "\0"), cancelled);
@@ -196,16 +205,27 @@ namespace BPChecklist
                             if (names.Count == 0)
                             {
                                 names = null;
+                                plan.RecordEmpty(layout, DateTime.UtcNow);
                                 SetStatus(IgtState.Searching,
                                           "IGT: " + settings.className + " not found yet (is the game past the title screen?)");
                                 nextScan = DateTime.UtcNow.AddSeconds(10);
                                 continue;
                             }
+                            plan.Reset();
                         }
 
                         // ---- 2) MonoClass candidates: a pointer to the name inside the MonoClass layout
-                        if (classes == null || (cls == null && DateTime.UtcNow >= nextScan))
+                        bool scan2 = classes == null || (cls == null && DateTime.UtcNow >= nextScan);
+                        RegionSignature layout2 = default(RegionSignature);
+                        if (scan2 && classes != null && !classes.Exists(c => c.Rejected == null))
                         {
+                            DateTime deferUntil2;
+                            layout2 = IgtScanPlan.Signature(mem);
+                            if (plan.CanDefer(layout2, DateTime.UtcNow, out deferUntil2)) { nextScan = deferUntil2; scan2 = false; }
+                        }
+                        if (scan2)
+                        {
+                            if (classes == null) layout2 = IgtScanPlan.Signature(mem);
                             var sw = System.Diagnostics.Stopwatch.StartNew();
                             var found = MonoClassReader.FindClasses(mem, names, cancelled);
                             if (cancelled()) break;
@@ -237,9 +257,20 @@ namespace BPChecklist
                                         : "not a class: " + c.Rejected));
                             }
                             // with a MonoClass in hand, waiting is a cheap re-read (step 3); the full search only repeats
-                            // occasionally in case another class with this name turns up
+                            // occasionally in case another class with this name turns up, and backs off (15, 30, 60 s).
+                            // With none, a pass is put off while the memory layout is unchanged, but never past 15 s
                             bool anyClass = classes.Exists(c => c.Rejected == null);
-                            nextScan = DateTime.UtcNow.AddSeconds(anyClass ? 15 : Mathf.Max(1, settings.waitRescanSeconds));
+                            if (anyClass)
+                            {
+                                plan.Reset();
+                                nextScan = DateTime.UtcNow.AddSeconds(IgtScanPlan.SafetyNetSeconds(safetyRound++));
+                            }
+                            else
+                            {
+                                safetyRound = 0;
+                                plan.RecordEmpty(layout2, DateTime.UtcNow);
+                                nextScan = DateTime.UtcNow.AddSeconds(Mathf.Max(1, settings.waitRescanSeconds));
+                            }
                         }
 
                         // ---- 3) fields, vtable and static data appear when the game first uses the class (a run starts)
