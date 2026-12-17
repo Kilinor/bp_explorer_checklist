@@ -217,7 +217,7 @@ namespace BPChecklist
                 if (igtDriven && igt != null)
                 {
                     // the game's own clock; while it can't be read (loading, between days) the time holds, like IGT does
-                    if (igt.Active) progress.elapsed = igt.TotalSeconds;
+                    if (igt.Enabled && igt.Active) progress.elapsed = igt.TotalSeconds;
                 }
                 else progress.elapsed += Time.unscaledDeltaTime;
                 RememberElapsed();
@@ -440,7 +440,7 @@ namespace BPChecklist
             if (!RunStop.Accepts(running, progress.finished, progress.elapsed)) return;
             bool paused = !running;
             running = false;
-            if (igtDriven && igt != null && igt.Active) progress.elapsed = igt.TotalSeconds;
+            if (igtDriven && igt != null && igt.Enabled && igt.Active) progress.elapsed = igt.TotalSeconds;
             RtaPause();
             // paused: the clock has been standing still, so only take off what it ran after the trophy
             double clockBack = !paused ? backdateSeconds
@@ -448,7 +448,7 @@ namespace BPChecklist
             double stopAt = System.Math.Max(0.0, progress.rta - clockBack);
             float then = !paused && backdateSeconds > 0f ? ElapsedAt(stopAt) : -1f;
             // the game's own timer does not stop for our pause
-            float elapsedBack = paused && !(igtDriven && igt != null && igt.Active) ? (float)clockBack : backdateSeconds;
+            float elapsedBack = paused && !(igtDriven && igt != null && igt.Enabled && igt.Active) ? (float)clockBack : backdateSeconds;
             progress.elapsed = then >= 0f ? then : Mathf.Max(0f, progress.elapsed - elapsedBack);
             progress.rta = stopAt;
             elapsedHistory.Clear();

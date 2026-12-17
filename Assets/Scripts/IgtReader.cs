@@ -101,7 +101,12 @@ namespace BPChecklist
             settings.enabled = value;
             SaveSettings();
             if (value) { SetStatus(IgtState.Starting, "IGT: starting..."); StartThread(); }
-            else { generation++; lock (gate) { active = false; } SetStatus(IgtState.Off, "IGT: off"); }
+            else
+            {
+                // the generation moves under the lock that guards the status, so the worker, still inside a scan, can no
+                // longer write to it once this has run (see SetStatusFor / ProcessFor)
+                lock (gate) { generation++; active = false; state = IgtState.Off; status = "IGT: off"; }
+            }
         }
 
         /// <summary>Wait for the timer to be at 0 and then start counting (a new run is about to begin).</summary>
@@ -124,7 +129,8 @@ namespace BPChecklist
 
         void StartThread()
         {
-            int gen = ++generation;
+            int gen;
+            lock (gate) { gen = ++generation; }
             var t = new Thread(() => Loop(gen)) { IsBackground = true, Name = "IgtReader" };
             t.Start();
         }
@@ -168,8 +174,8 @@ namespace BPChecklist
                             if (mem == null)
                             {
                                 if (err != lastAttachError) { Log("attach: " + err); lastAttachError = err; }
-                                if (notRunning) SetStatus(IgtState.WaitingForGame, "IGT: waiting for the game (" + err + ")");
-                                else SetStatus(IgtState.Error, "IGT: error - " + err);
+                                if (notRunning) SetStatusFor(gen, IgtState.WaitingForGame, "IGT: waiting for the game (" + err + ")");
+                                else SetStatusFor(gen, IgtState.Error, "IGT: error - " + err);
                                 Sleep(2000, cancelled);
                                 continue;
                             }
@@ -198,7 +204,7 @@ namespace BPChecklist
                             DateTime deferUntil;
                             if (plan.CanDefer(layout, DateTime.UtcNow, out deferUntil)) { nextScan = deferUntil; continue; }
 
-                            SetStatus(IgtState.Searching, "IGT: searching the game's memory...");
+                            SetStatusFor(gen, IgtState.Searching, "IGT: searching the game's memory...");
                             var sw = System.Diagnostics.Stopwatch.StartNew();
                             names = IgtDiscovery.FindBytes(mem, Encoding.ASCII.GetBytes(settings.className + "\0"), cancelled);
                             Log("scan 1: " + names.Count + " occurrence(s) of \"" + settings.className + "\"  (" + sw.ElapsedMilliseconds + " ms)");
@@ -206,7 +212,7 @@ namespace BPChecklist
                             {
                                 names = null;
                                 plan.RecordEmpty(layout, DateTime.UtcNow);
-                                SetStatus(IgtState.Searching,
+                                SetStatusFor(gen, IgtState.Searching,
                                           "IGT: " + settings.className + " not found yet (is the game past the title screen?)");
                                 nextScan = DateTime.UtcNow.AddSeconds(10);
                                 continue;
@@ -302,13 +308,13 @@ namespace BPChecklist
 
                             if (cls == null)
                             {
-                                Process(false, false, 0f, 0);
+                                ProcessFor(gen, false, false, 0f, 0);
                                 MonoField wrongType = IgtHealth.WrongTypeTimer(classes, TimerField);
                                 if (wrongType != null)
                                 {
                                     string what = TimerField + " is not a float (type code 0x" + wrongType.TypeCode.ToString("X2") + ")";
                                     if (what != lastMissingFields) Log(lastMissingFields = what);
-                                    SetStatus(IgtState.Error, "IGT: error - " + settings.className + "." + what
+                                    SetStatusFor(gen, IgtState.Error, "IGT: error - " + settings.className + "." + what
                                                               + " (game update?), see igt_log.txt");
                                 }
                                 else if (IgtHealth.TimerFieldMissing(classes, TimerField))
@@ -319,10 +325,10 @@ namespace BPChecklist
                                             missing.Append("class 0x").Append(c.Klass.ToString("X")).Append(" has no ")
                                                    .Append(TimerField).Append(", fields: ").Append(FieldList(c));
                                     if (missing.ToString() != lastMissingFields) Log(lastMissingFields = missing.ToString());
-                                    SetStatus(IgtState.Error, "IGT: error - " + settings.className + " has no " + TimerField
+                                    SetStatusFor(gen, IgtState.Error, "IGT: error - " + settings.className + " has no " + TimerField
                                                               + " field (game update?), see igt_log.txt");
                                 }
-                                else SetStatus(classes.Exists(c => c.Rejected == null) ? IgtState.Standby : IgtState.WaitingForClass,
+                                else SetStatusFor(gen, classes.Exists(c => c.Rejected == null) ? IgtState.Standby : IgtState.WaitingForClass,
                                                "IGT: found the game, waiting for " + settings.className + " (start a run)");
                                 Sleep(500, cancelled);
                                 continue;
@@ -366,20 +372,20 @@ namespace BPChecklist
                         if (activeObj != 0 && IgtDiscovery.TryReadFloat(mem, activeObj + timerOffset, out cur))
                             have = IgtDiscovery.SaneTimer(cur);
 
-                        Process(have, activeObj != 0, cur, activeObj);
+                        ProcessFor(gen, have, activeObj != 0, cur, activeObj);
                         if (have)
                         {
                             int centis = (int)(cur * 100f);
                             if (State != IgtState.Reading || centis != lastStatusCentis)
                             {
                                 lastStatusCentis = centis;
-                                SetStatus(IgtState.Reading, "IGT: reading  " + cur.ToString("0.00") + " s");
+                                SetStatusFor(gen, IgtState.Reading, "IGT: reading  " + cur.ToString("0.00") + " s");
                             }
                         }
                         else if (State != IgtState.Standby)
                         {
                             lastStatusCentis = -1;
-                            SetStatus(IgtState.Standby, "IGT: found " + settings.className + ", waiting for a run to start");
+                            SetStatusFor(gen, IgtState.Standby, "IGT: found " + settings.className + ", waiting for a run to start");
                         }
 
                         if (activeObj == 0)
@@ -396,7 +402,7 @@ namespace BPChecklist
                     catch (Exception e)
                     {
                         Log("error: " + e.GetType().Name + ": " + e.Message);
-                        SetStatus(IgtState.Error, "IGT: error - " + e.Message);
+                        SetStatusFor(gen, IgtState.Error, "IGT: error - " + e.Message);
                         Sleep(1500, cancelled);
                     }
                 }
@@ -487,6 +493,18 @@ namespace BPChecklist
         // ------------------------------------------------------------------ helpers
 
         void SetStatus(IgtState newState, string text) { lock (gate) { state = newState; status = text; } }
+
+        // From the worker thread: ignored once the reader was switched off or restarted (the worker may only notice after
+        // a long scan), so it can not overwrite "IGT: off" or set the timer live again
+        void SetStatusFor(int gen, IgtState newState, string text)
+        {
+            lock (gate) { if (gen == generation && settings.enabled) { state = newState; status = text; } }
+        }
+
+        void ProcessFor(int gen, bool have, bool objectPresent, float cur, long source)
+        {
+            lock (gate) { if (gen == generation && settings.enabled) Process(have, objectPresent, cur, source); }
+        }
 
         static string FieldList(MonoClassCandidate c)
         {
