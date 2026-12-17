@@ -423,6 +423,7 @@ namespace BPChecklist
             {
                 // a note, not a step: nothing to tick (RefreshAll writes its text)
                 checkImg.transform.parent.gameObject.SetActive(false);
+                split.gameObject.SetActive(false);      // never has a split time; its width goes to the text, so name and detail fit on one line
                 toggle.interactable = false;
             }
 
