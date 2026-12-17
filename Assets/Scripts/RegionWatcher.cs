@@ -170,6 +170,9 @@ namespace BPChecklist
         /// <summary>Start waiting for the event (a new run is about to begin / is running).</summary>
         public void Arm() { armed = true; ForgetSightings(); }
 
+        /// <summary>True while it is waiting for its event and switched on: it samples from Update, one sample per frame at most.</summary>
+        public bool Watching { get { return armed && Enabled; } }
+
         /// <summary>Stop waiting for the event.</summary>
         public void Disarm() { armed = false; ForgetSightings(); }
 

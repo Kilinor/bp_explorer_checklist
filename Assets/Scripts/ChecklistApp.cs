@@ -231,11 +231,13 @@ namespace BPChecklist
             UpdateStatusLine();
         }
 
-        // a minimised window needs no 60 fps; being unfocused is not minimised (it can still be seen next to the game)
+        // a minimised window needs no 60 fps; being unfocused is not minimised (it can still be seen next to the game).
+        // The stop watcher samples once per frame, so while it is watching the frames are kept (#148)
         void UpdateFrameRate(bool minimised)
         {
             int rate;
-            if (frameRate.Update(minimised, out rate)) Application.targetFrameRate = rate;
+            bool needsFrames = stopWatcher != null && stopWatcher.Watching;
+            if (frameRate.Update(minimised, needsFrames, out rate)) Application.targetFrameRate = rate;
         }
 
         void OnApplicationPause(bool paused) { if (paused) Save(); }
