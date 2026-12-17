@@ -33,6 +33,8 @@ namespace BPChecklist
         SwitchUi igtSwitch, srcSwitch, debugSwitch;
         ButtonUi defaultResetBtn, clearPbBtn;
         bool defaultResetArmed, clearPbArmed;
+        readonly RefreshThrottle infoThrottle = new RefreshThrottle();
+        const double InfoRefreshSeconds = 0.25;
         float defaultResetArmedUntil, clearPbArmedUntil;
         readonly List<WatcherUi> watcherUis = new List<WatcherUi>();
 
@@ -57,6 +59,7 @@ namespace BPChecklist
             clearPbBtn = null;
             clearPbArmed = false;
             watcherUis.Clear();
+            infoThrottle.Reset();
             if (stopWatcher != null) stopWatcher.PreviewActive = false;
         }
 
@@ -555,14 +558,19 @@ namespace BPChecklist
         {
             if (settingsGo == null) return;
 
-            if (settingsInfo != null && monitor != null) settingsInfo.text = SettingsInfoText();
-            if (igtInfo != null && igt != null) igtInfo.text = igt.Status;
-            if (srcInfo != null && src != null) srcInfo.text = SpeedrunComInfoText();
-            if (debugInfo != null && monitor != null) debugInfo.text = DebugInfoText();
+            // the info texts are strings built from several sources: a few times a second is plenty
+            bool texts = infoThrottle.Due(Time.unscaledTime, InfoRefreshSeconds);
+            if (texts)
+            {
+                if (settingsInfo != null && monitor != null) settingsInfo.text = SettingsInfoText();
+                if (igtInfo != null && igt != null) igtInfo.text = igt.Status;
+                if (srcInfo != null && src != null) srcInfo.text = SpeedrunComInfoText();
+                if (debugInfo != null && monitor != null) debugInfo.text = DebugInfoText();
+            }
 
             foreach (var ui in watcherUis)
             {
-                if (ui.info != null) ui.info.text = ui.w.Status;
+                if (texts && ui.info != null) ui.info.text = ui.w.Status;
                 if (ui.img != null && ui.w.Preview != null)
                 {
                     if (ui.img.texture != ui.w.Preview) ui.img.texture = ui.w.Preview;
