@@ -410,8 +410,8 @@ namespace BPChecklist
                 return;
             }
 
-            float[] live = ToGray(bgra, w, h, ref grayBuf);
-            if (refW != w || refH != h)
+            bool sameSize = refW == w && refH == h;
+            if (!sameSize)
             {
                 // a different window size: fine as long as the box has the same shape
                 float aspectLive = (float)w / h, aspectRef = (float)refW / refH;
@@ -422,25 +422,43 @@ namespace BPChecklist
                     Status = "box shape changed (" + w + "x" + h + " vs reference " + refW + "x" + refH + ") - calibrate again";
                     return;
                 }
-                live = Resample(live, w, h, refW, refH, ref resampleBuf);
             }
 
-            if (mask != null)
+            if (mask != null && sameSize)
             {
-                int on = 0;
-                double sumLetters = 0;
-                foreach (int i in mask) { if (live[i] >= settings.liveBright) on++; sumLetters += live[i]; }
-                Score = (float)on / mask.Length;
+                // the common case: grey only the mask and ring pixels, not the whole region (#146)
+                float contrast;
+                float score;
+                MaskScore.Measure(bgra, mask, ring, settings.liveBright, out score, out contrast);
+                Score = score;
                 if (ring != null)
                 {
-                    double sumRing = 0;
-                    foreach (int i in ring) sumRing += live[i];
-                    Contrast = (float)(sumLetters / mask.Length - sumRing / ring.Length);
+                    Contrast = contrast;
                     // bright, but not shaped like the letters (a white wall, a flash): not the title
                     if (settings.minContrast > 0 && Contrast < settings.minContrast) Score = 0f;
                 }
             }
-            else Score = Ncc(live, refGray);
+            else
+            {
+                float[] live = ToGray(bgra, w, h, ref grayBuf);
+                if (!sameSize) live = Resample(live, w, h, refW, refH, ref resampleBuf);
+                if (mask != null)
+                {
+                    int on = 0;
+                    double sumLetters = 0;
+                    foreach (int i in mask) { if (live[i] >= settings.liveBright) on++; sumLetters += live[i]; }
+                    Score = (float)on / mask.Length;
+                    if (ring != null)
+                    {
+                        double sumRing = 0;
+                        foreach (int i in ring) sumRing += live[i];
+                        Contrast = (float)(sumLetters / mask.Length - sumRing / ring.Length);
+                        // bright, but not shaped like the letters (a white wall, a flash): not the title
+                        if (settings.minContrast > 0 && Contrast < settings.minContrast) Score = 0f;
+                    }
+                }
+                else Score = Ncc(live, refGray);
+            }
             bool present = Score >= settings.threshold;
             double now = Time.unscaledTimeAsDouble;
 
