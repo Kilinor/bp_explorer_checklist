@@ -1,0 +1,20 @@
+# Changelog
+
+## 1.3.0
+
+### New feature
+- **Monk Drafting Studio note under Tasks** (#154): shows the days the Blessing of the Monk needs and what it costs, worked out from the Studio Additions not yet ticked. It is a note, not a step: no box, not counted, never the step to do next. Hidden in Jr Explorer, and when all additions are done.
+
+### Fixes
+- **Files are written atomically** (#144): `progress.json`, the PB files, `checklist.json`, the settings and the debug copies of the save go to a temporary file first and are then moved into place. An empty `checklist.json` (a cut-off write) is made again from the built-in one.
+- **In-game timer switch-off race** (#145): a scan that ends after the reader was switched off no longer overwrites its status.
+- **Stop watcher scoring** (#146): the screen watcher greys only the mask and ring pixels when scoring the title, not the room behind.
+- **Less memory scanning while waiting for a run** (#147): a full pass that found nothing is put off while the game's memory layout is unchanged (at most 15 s); the safety-net passes come every 15 s, then 30 s, then 60 s.
+- **Lower frame rate while minimised** (#148): 5 fps instead of 60 with the window minimised. It stays at 60 while the stop watcher is watching.
+- **One copy at a time** (#149): a second copy on the same data folder shows "already running" for three seconds and quits.
+- **Jr Explorer All drafted boxes** (#150): they no longer wait for the 16 rooms a Jr Explorer run is not asked to draft. The Outer rooms still count.
+- **Settings info texts refresh about four times a second** (#151), not every frame.
+- **Live split text** (#152): rebuilt only when the whole second changes.
+
+### Tooling
+- `tools/e2e.sh` (#153): end-to-end compile, EditMode tests, Linux and Windows builds, and a run of each (Linux directly, Windows under Wine). See DEVELOPMENT.md.

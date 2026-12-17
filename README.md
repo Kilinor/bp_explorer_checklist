@@ -1,6 +1,6 @@
 # bp_explorer_checklist
 
-**Version 1.2.5**
+**Version 1.3.0**
 
 A small checklist and timer for Blue Prince Explorer% runs, for Windows and Linux. It sits in a small window beside the game while you record: it times the run, ticks steps off from the game's save, and shows your PB and the world record.
 
@@ -9,8 +9,8 @@ Get the build for your system from the [Releases page](https://github.com/Kilino
 
 | System | File |
 | --- | --- |
-| Windows 64-bit | `bp_explorer_checklist-1.2.5-windows-x64.zip` |
-| Linux 64-bit | `bp_explorer_checklist-1.2.5-linux-x64.tar.gz` |
+| Windows 64-bit | `bp_explorer_checklist-1.3.0-windows-x64.zip` |
+| Linux 64-bit | `bp_explorer_checklist-1.3.0-linux-x64.tar.gz` |
 
 There is no installer. Unpack it into a folder of its own and keep the files together.
 
@@ -42,6 +42,7 @@ The window is small (340 x 580 by default, resizable). Everything scales with it
 - Consecutive items with the same `"group"` share a line (`Chess: [ ] Knight [ ] King`). A `"groupNote"` on one of them puts the group's name and that note on lines of their own above the boxes (as under *Studio Additions*). Items with `"count": N` inside a group are counters (`Outer 3/8`): click to add one, right-click to take one off. Clicking a finished counter also steps it back.
 - The **Red Box** row is hidden once the **Treasure Trove** floorplan is ticked: it is left out of the counts and is never the next step. Unticking the floorplan brings it back, with its tick.
 - **Ctrl+Q** quits.
+- **Minimised:** while the window is minimised it draws 5 frames a second instead of 60, so it takes next to no CPU or GPU beside the game. A window that is only behind the game keeps the full rate. It stays at 60 while the stop watcher is watching (a run in progress with Auto stop on), because the watcher takes one sample per frame and needs the frames to time the finish. The rate returns to 60 as soon as the window is restored.
 
 ## Timing
 Follows the speedrun.com rules for Blue Prince / Explorer%:
@@ -63,7 +64,7 @@ Settings > Category has **Explorer%** (the default) and **Jr Explorer**, shown t
 - the best run is kept apart, in `pb_jr_explorer.json`.
 
 ### One copy at a time
-The checklist keeps an exclusive lock on `instance.lock` in its data folder while it runs. A second copy started against the same folder shows "already running" for three seconds and quits, instead of overwriting the first one's progress. The lock goes when the app ends, even after a crash; a leftover `instance.lock` file is harmless.
+Only one checklist runs against a data folder. It keeps an exclusive lock on `instance.lock` in its data folder while it runs. A second copy started against the same folder shows "already running" for three seconds and quits, instead of overwriting the first one's progress. The lock goes when the app ends, even after a crash; a leftover `instance.lock` file is harmless.
 
 ### Stop watcher
 **Stop: screen watcher** on the "THE EXPLORER'S TROPHY" title of the award screen. The moment that ends the run, the trophy vanishing from the table, can't be watched directly: the trophy sits in whichever room was drafted last. The award screen that follows always plays out the same way, so the watcher waits for its title to settle and the stop is back-dated by the gap between the two, **2.42 s** (`backdateSeconds` in `watch_stop.json`). Measured frame by frame on three run videos at 30 fps: 71 frames in the Morning Room, 74 in the Throne Room and 73 in the Vestibule (the differences come from how long the shrinking trophy stays visible). 2.42 s is the average, and all three runs stop within about 0.05 s of the real frame.
@@ -99,16 +100,16 @@ Settings, progress and your best run are kept apart from the app, in:
 
 To update, replace the app's folder with the new version's: your data is kept.
 
-If `checklist.json` can't be read or has no items, the header shows "Bad checklist" and nothing is written to `progress.json` until the file is fixed and the app restarted. Saved ticks whose id is not in `checklist.json` (a misspelt key, say) stay in `progress.json` and come back when the item does; Reset clears them.
+If `checklist.json` is empty (a write that was cut off), the app writes the built-in one again; a file with contents is never overwritten. If it can't be read or has no items, the header shows "Bad checklist" and nothing is written to `progress.json` until the file is fixed and the app restarted. Saved ticks whose id is not in `checklist.json` (a misspelt key, say) stay in `progress.json` and come back when the item does; Reset clears them.
 
 **Debug mode** (Settings > Debug): keeps a decrypted text copy of the save file for each in-game day (the game saves at the end of each day), named like `2026-12-15_BluePrint3_day007.txt`; a second read of the same day replaces that day's file. They go to the working folder set there, or `save_backups` in the data folder when it is empty. Both are kept in `autotrack.json` (`debugMode`, `workingDirectory`). The copies are never deleted by the app, so turn it off when you are done.
 
 Created in the data folder (see *Your data*) on first run: `checklist.json`, `progress.json`, `autotrack.json`, `event_aliases.json`, `watch_stop.json`, `igt.json`, `speedrun_com.json`, `speedrun_com_cache.json`, plus diagnostics `save_fields.txt`, `event_map.txt`, `events_log.txt`, `igt_log.txt`. In `igt.json`, an empty `processName` or `className`, or a `timerOffset` of 0, means the value built into the app (so does a default saved there by an earlier version).
 
-`progress.json` and `pb.json` are written to a temporary file first, and the previous version is kept as `.bak`. If one is damaged or missing, the `.bak` is loaded and the damaged file is kept as `.corrupt`.
+Every file the app writes (`progress.json`, the PB files, `checklist.json`, the settings, the debug copies of the save) is written to a temporary file first and then moved into place, so a crash or a power cut mid-write can't leave half a file. For `progress.json` and `pb.json` the previous version is kept as `.bak`. If one is damaged or missing, the `.bak` is loaded and the damaged file is kept as `.corrupt`.
 
 ## Troubleshooting
-- **The in-game timer doesn't attach.** The IGT line in Settings shows what it is doing (`waiting for the game` > `searching the game's memory` > `reading`); the first search takes a few seconds. `igt_log.txt` in the data folder records every step. Send that file with your report. On Linux, check *On Linux with the game under Proton* above.
+- **The in-game timer doesn't attach.** The IGT line in Settings shows what it is doing (`waiting for the game` > `searching the game's memory` > `reading`); the first search takes a few seconds. While it waits for a run the app does not re-read the game's memory in full on every try: a pass that found nothing is put off while the memory layout is unchanged (never more than 15 s), and once the timer's record is known the safety-net passes come every 15 s, then 30 s, then 60 s. `igt_log.txt` in the data folder records every step. Send that file with your report. On Linux, check *On Linux with the game under Proton* above.
 - **The header shows `IGT error`.** The game's memory can't be read (permissions), `StatsLogger` no longer has `_recordTimer` as a float (the log says what it found), or a run has been timed for a minute without `StatsLogger` being found. After a game update, start the run by hand until the app is updated.
 - **Reporting a problem:** [open an issue](https://github.com/Kilinor/bp_explorer_checklist-claude_ai/issues) and quote the version shown in the Settings title bar.
 
