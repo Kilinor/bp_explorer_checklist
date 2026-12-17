@@ -4,6 +4,7 @@
 
 ### New feature
 - **Monk Drafting Studio note under Tasks** (#154): shows the days the Blessing of the Monk needs and what it costs, worked out from the Studio Additions not yet ticked. It is a note, not a step: no box, not counted, never the step to do next. Hidden in Jr Explorer, and when all additions are done.
+- **Monk Drafting Studio row shown as a title** (#166): the name is drawn like the group names (bold, accent colour) with the days and cost after it on the same line.
 
 ### Fixes
 - **Files are written atomically** (#144): `progress.json`, the PB files, `checklist.json`, the settings and the debug copies of the save go to a temporary file first and are then moved into place. An empty `checklist.json` (a cut-off write) is made again from the built-in one.
