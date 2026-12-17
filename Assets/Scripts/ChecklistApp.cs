@@ -635,11 +635,11 @@ namespace BPChecklist
             return null;
         }
 
-        // the Monk Drafting Studio note: its name is a title like the group titles (bold, accent colour, 12 pt, #166),
-        // with the days and cost under it in the muted note style (as a groupNote sits under its group name)
+        // the Monk Drafting Studio note: its name is a title like the group titles (bold, accent colour, 12 pt, #166), then the
+        // days and cost on the same line in the muted note style (the way a groupNote is drawn)
         string MonkLabel(string name, string detail)
         {
-            return "<b><size=12><color=#" + ColorUtility.ToHtmlStringRGB(AccentColor) + ">" + name + "</color></size></b>\n"
+            return "<b><size=12><color=#" + ColorUtility.ToHtmlStringRGB(AccentColor) + ">" + name + "</color></size></b>  "
                 + "<size=11><color=#" + ColorUtility.ToHtmlStringRGB(MutedColor) + ">" + detail + "</color></size>";
         }
 

@@ -278,13 +278,14 @@ namespace BPChecklist.Tests
             return null;
         }
 
-        // #166: the name is a title (bold, 12 pt, in a colour) like the group titles; the detail sits under it, smaller, in another
+        // #166: the name is a title (bold, 12 pt, in a colour) like the group titles; the detail follows on the same line, smaller, in another
         void AssertRowText(string detail)
         {
             string t = RowText;
             StringAssert.StartsWith("<b><size=12><color=#", t);
-            StringAssert.Contains(">Monk Drafting Studio</color></size></b>\n<size=11><color=#", t);
+            StringAssert.Contains(">Monk Drafting Studio</color></size></b>  <size=11><color=#", t);
             StringAssert.EndsWith(">" + detail + "</color></size>", t);
+            StringAssert.DoesNotContain("\n", t);
         }
 
         string Progress { get { return ((Text)Get("progressText")).text; } }
