@@ -278,13 +278,22 @@ namespace BPChecklist.Tests
             return null;
         }
 
+        // #166: the name is a title (bold, 12 pt, in a colour) like the group titles; the detail sits under it, smaller, in another
+        void AssertRowText(string detail)
+        {
+            string t = RowText;
+            StringAssert.StartsWith("<b><size=12><color=#", t);
+            StringAssert.Contains(">Monk Drafting Studio</color></size></b>\n<size=11><color=#", t);
+            StringAssert.EndsWith(">" + detail + "</color></size>", t);
+        }
+
         string Progress { get { return ((Text)Get("progressText")).text; } }
 
         [Test]
         public void With_Nothing_Added_The_Row_Says_Seven_Days_And_77()
         {
             Assert.IsTrue(RowShown);
-            Assert.AreEqual("<b>Monk Drafting Studio</b>  Days Required: 7  Cost: 77", RowText);
+            AssertRowText("Days Required: 7  Cost: 77");
         }
 
         [TestCase(1, "Days Required: 6  Cost: 61")]
@@ -298,7 +307,7 @@ namespace BPChecklist.Tests
             TickAdditions(added);
 
             Assert.IsTrue(RowShown);
-            Assert.AreEqual("<b>Monk Drafting Studio</b>  " + text, RowText);
+            AssertRowText(text);
         }
 
         [Test]
@@ -307,7 +316,7 @@ namespace BPChecklist.Tests
             TickAdditions(7);
 
             Assert.IsTrue(RowShown);
-            Assert.AreEqual("<b>Monk Drafting Studio</b>  No longer required", RowText);
+            AssertRowText("No longer required");
         }
 
         [Test]
@@ -325,7 +334,7 @@ namespace BPChecklist.Tests
             Tick("add_kennel", false);
 
             Assert.IsTrue(RowShown);
-            Assert.AreEqual("<b>Monk Drafting Studio</b>  No longer required", RowText);
+            AssertRowText("No longer required");
         }
 
         [Test]
@@ -335,7 +344,7 @@ namespace BPChecklist.Tests
             Tick("req_tomb_cart", true);
             Tick("room46", true);
 
-            Assert.AreEqual("<b>Monk Drafting Studio</b>  Days Required: 7  Cost: 77", RowText);
+            AssertRowText("Days Required: 7  Cost: 77");
         }
 
         [Test]
