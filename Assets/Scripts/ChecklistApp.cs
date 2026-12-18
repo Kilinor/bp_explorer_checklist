@@ -706,6 +706,8 @@ namespace BPChecklist
         // Called on the main thread whenever the save file has been re-read.
         void OnSnapshot(BPSnapshot snap)
         {
+            if (snap.fileWriteUtc.Ticks <= progress.resetUtcTicks) return; // save is older than the last Reset: nothing of it counts as a read
+
             // #169: a step ticked by hand stays on screen only until the next save read, then the stream view hides it
             bool released = lastTicked != null;
             lastTicked = null;

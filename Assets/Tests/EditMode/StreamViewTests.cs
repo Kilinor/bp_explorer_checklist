@@ -165,9 +165,14 @@ namespace BPChecklist.Tests
             Toggle("high").isOn = true;
             ((ProgressData)Get("progress")).resetUtcTicks = DateTime.UtcNow.AddHours(1).Ticks;
 
+            object before = Get("lastRead");
+
             ReadSave(1);
+            Call("RefreshAll"); // anything that redraws the list
 
             Assert.IsTrue(Shown("high"));
+            Assert.AreSame(before, Get("lastRead")); // an old save is not a read: nothing to compare the next one with
+            Assert.AreEqual("high", (string)Get("lastTicked"));
         }
 
         // the save overrides a hand tick (#169): an untick holds against what the save showed then, not against a new fact
