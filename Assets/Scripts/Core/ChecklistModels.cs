@@ -210,6 +210,14 @@ namespace BPChecklist
         public string date;
     }
 
+    /// <summary>What the save showed of a row that was unticked by hand, when it was last read (#169).</summary>
+    [Serializable]
+    public class UntickedFacts
+    {
+        public string id;
+        public List<string> parts = new List<string>(); // the parts of its trigger that held then
+    }
+
     [Serializable]
     public class ProgressData
     {
@@ -222,7 +230,43 @@ namespace BPChecklist
         public List<ItemState> items = new List<ItemState>();
         public List<string> collapsed = new List<string>(); // titles of collapsed sections
         public List<string> unticked = new List<string>();  // ids unticked by hand: the game save must not tick them again
+        public List<UntickedFacts> untickedFacts = new List<UntickedFacts>(); // per unticked id: a fact the save shows later that is not here ticks it again
         public string mineCart;                             // the last MineCart value the save held: "Cart pulled" follows its rule only when this changes
+
+        /// <summary>The parts the save showed for this unticked row when last read; null when nothing was recorded (an older file).</summary>
+        public List<string> FactsFor(string id)
+        {
+            if (untickedFacts == null) return null;
+            foreach (var f in untickedFacts) if (f != null && f.id == id) return f.parts ?? new List<string>();
+            return null;
+        }
+
+        /// <summary>Records them; true when that changed what is kept.</summary>
+        public bool SetFacts(string id, List<string> parts)
+        {
+            if (untickedFacts == null) untickedFacts = new List<UntickedFacts>();
+            foreach (var f in untickedFacts)
+            {
+                if (f == null || f.id != id) continue;
+                if (f.parts != null && f.parts.Count == parts.Count && parts.TrueForAll(f.parts.Contains)) return false;
+                f.parts = new List<string>(parts);
+                return true;
+            }
+            untickedFacts.Add(new UntickedFacts { id = id, parts = new List<string>(parts) });
+            return true;
+        }
+
+        public void DropFacts(string id)
+        {
+            if (untickedFacts != null) untickedFacts.RemoveAll(f => f == null || f.id == id);
+        }
+
+        /// <summary>Keeps facts only for the ids that are still unticked.</summary>
+        public void PruneFacts()
+        {
+            if (untickedFacts == null) return;
+            untickedFacts.RemoveAll(f => f == null || unticked == null || !unticked.Contains(f.id));
+        }
 
         /// <summary>
         /// Notes the number the save holds now. True only when it differs from the one seen last: the first number ever

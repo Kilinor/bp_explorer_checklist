@@ -104,6 +104,28 @@ namespace BPChecklist
             return Evaluate(trigger, snap, 0);
         }
 
+        /// <summary>
+        /// #169: the parts of a trigger ("event:A || room:B" has two) that hold in the save. What a read shows of a row is kept
+        /// as this list, so the next read can tell a new fact from one it has seen before.
+        /// </summary>
+        public static List<string> TrueParts(string trigger, BPSnapshot snap)
+        {
+            var parts = new List<string>();
+            if (snap == null || string.IsNullOrWhiteSpace(trigger)) return parts;
+            foreach (string orPart in trigger.Split(new[] { "||" }, StringSplitOptions.RemoveEmptyEntries))
+                foreach (string part in orPart.Split(new[] { "&&" }, StringSplitOptions.RemoveEmptyEntries))
+                    if (Evaluate(part, snap, 0)) parts.Add(part.Trim());
+            return parts;
+        }
+
+        /// <summary>True when <paramref name="now"/> has a part that <paramref name="known"/> lacks. With nothing known, nothing is new.</summary>
+        public static bool HasNewPart(List<string> now, List<string> known)
+        {
+            if (now == null || known == null) return false;
+            foreach (var part in now) if (!known.Contains(part)) return true;
+            return false;
+        }
+
         static bool Evaluate(string trigger, BPSnapshot snap, int depth)
         {
             if (snap == null || string.IsNullOrWhiteSpace(trigger) || depth > 2) return false;

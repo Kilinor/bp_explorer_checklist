@@ -130,7 +130,8 @@ namespace BPChecklist
         List<string> autoSuppressed { get { return progress.unticked; } } // items the user manually unchecked
         System.DateTime ignoreSavesBeforeUtc = System.DateTime.MinValue;
 
-        string lastTicked;   // step ticked last (click, Next or trophy): stream view keeps its row
+        BPSnapshot lastRead; // the save read last: what it shows of a row is kept when the row is unticked by hand (#169)
+        string lastTicked;   // step ticked last by hand or by the app (click, Next, trophy): stream view keeps its row until the next save read (#169)
 
         // timer start/stop
         RegionWatcher stopWatcher;    // Explorer's Trophy title card settles -> stop, back-dated to the trophy vanishing
@@ -354,6 +355,7 @@ namespace BPChecklist
             progress = progressFile.Value ?? new ProgressData();
             if (progress.collapsed == null) progress.collapsed = new List<string>();
             if (progress.unticked == null) progress.unticked = new List<string>();
+            if (progress.untickedFacts == null) progress.untickedFacts = new List<UntickedFacts>(); // an older progress.json has none
 
             var saved = new Dictionary<string, ItemState>();
             if (progress.items != null)
@@ -390,6 +392,7 @@ namespace BPChecklist
         void Save()
         {
             if (progress == null || badChecklist) return;
+            progress.PruneFacts();
             if (rtaClock != null) { progress.rta += rtaClock.Elapsed.TotalSeconds; rtaClock.Restart(); }
             progressFile.Write(progress);
         }
@@ -507,6 +510,7 @@ namespace BPChecklist
             resetArmed = false;
             SetResetArmed(false);
             progress.resetUtcTicks = System.DateTime.UtcNow.Ticks; // don't re-apply the previous run's save
+            lastRead = new BPSnapshot(); // the new run shows nothing yet: an untick before its first read records no facts, so a fact the first read shows is new (#169)
             autoSuppressed.Clear();
             stopWatcher.Disarm();
             igtDriven = false;
@@ -557,13 +561,23 @@ namespace BPChecklist
                 return;
             }
 
-            if (value) autoSuppressed.Remove(id); else autoSuppressed.Add(id);
+            if (value) autoSuppressed.Remove(id); else Untick(id);
             if (value) lastTicked = id;
             s.done = value;
             s.time = value ? RunTime : 0f;
             RefreshAll();
             Save();
             if (value && id == StopItemId && !AutoStop) StopRun(0f); // finishing by hand: nothing else will stop the clock
+        }
+
+        // an untick by hand: the save must not tick the row again while it shows what it shows now (#169). A row the save has not
+        // shown yet has nothing recorded: the first read after this notes what it shows and ticks nothing
+        void Untick(string id)
+        {
+            autoSuppressed.Add(id);
+            string trig;
+            if (lastRead != null && triggers.TryGetValue(id, out trig)) progress.SetFacts(id, BPTrigger.TrueParts(trig, lastRead));
+            else progress.DropFacts(id);
         }
 
         // right-click on a counter: one less, whether or not it is finished
@@ -581,7 +595,7 @@ namespace BPChecklist
             s.count = count;
             bool complete = count >= rv.counterMax;
             // taking one off a full counter is an untick: the save file must not fill it again
-            if (complete) autoSuppressed.Remove(id); else if (s.done) autoSuppressed.Add(id);
+            if (complete) autoSuppressed.Remove(id); else if (s.done) Untick(id);
             if (complete) lastTicked = id;
             s.done = complete;
             s.time = complete ? RunTime : 0f;
@@ -693,15 +707,42 @@ namespace BPChecklist
         // Called on the main thread whenever the save file has been re-read.
         void OnSnapshot(BPSnapshot snap)
         {
-            if (snap.fileWriteUtc.Ticks <= progress.resetUtcTicks) return; // save is older than the last Reset
+            if (snap.fileWriteUtc.Ticks <= progress.resetUtcTicks) return; // save is older than the last Reset: nothing of it counts as a read
 
-            bool changed = FollowMineCart(snap);
+            // #169: a step ticked by hand stays on screen only until the next save read, then the stream view hides it
+            bool released = lastTicked != null;
+            lastTicked = null;
+            lastRead = snap;
+            ApplySnapshot(snap, true, released);
+        }
+
+        // the save's state applied to the checklist; newRead is false when this only shows again what the save already says.
+        // The save overrides a hand tick (#169): a row unticked by hand stays unticked while the save shows what it showed
+        // then (kept in progress.json, so also when the fact came while the checklist was closed), but a new fact for the
+        // row ticks it again as if it had never been unticked
+        void ApplySnapshot(BPSnapshot snap, bool newRead, bool changed)
+        {
+            if (snap.fileWriteUtc.Ticks <= progress.resetUtcTicks) return; // save is older than the last Reset: also when it is only shown again
+            changed |= FollowMineCart(snap);
+            bool factsChanged = false;
             foreach (var id in order)
             {
                 ItemState st = states[id];
                 string trig;
-                if (st.done || autoSuppressed.Contains(id) || !triggers.TryGetValue(id, out trig)) continue;
-                if (!BPTrigger.Evaluate(trig, snap)) continue;
+                if (st.done || !triggers.TryGetValue(id, out trig)) continue;
+                if (autoSuppressed.Contains(id))
+                {
+                    if (!newRead) continue;
+                    List<string> now = BPTrigger.TrueParts(trig, snap), known = progress.FactsFor(id);
+                    if (known == null || !BPTrigger.HasNewPart(now, known) || !BPTrigger.Evaluate(trig, snap))
+                    {
+                        factsChanged |= progress.SetFacts(id, now);
+                        continue;
+                    }
+                    autoSuppressed.RemoveAll(x => x == id); // as if it had never been unticked: the save ticks it, and the view hides it
+                    progress.DropFacts(id);
+                }
+                else if (!BPTrigger.Evaluate(trig, snap)) continue;
 
                 st.done = true;
                 // the save is written at end of day, so this is when we noticed. With the clock stopped there is no split:
@@ -712,6 +753,7 @@ namespace BPChecklist
             }
 
             if (changed) { RefreshAll(); Save(); }
+            else if (factsChanged) Save();
         }
 
         // ------------------------------------------------------------------ refresh
@@ -726,7 +768,7 @@ namespace BPChecklist
             currentId = FirstUndone();
 
             // latest split = the finished step with the highest time; the one before it gives the segment length
-            string lastDone = null, lastSplitId = null;
+            string lastDone = null, lastSplitId = null;  // lastDone: the row the stream view keeps (the last one ticked by hand), else none
             float lastT = -1f, prevT = 0f;
             int done = 0;
             foreach (var id in order)
@@ -734,14 +776,14 @@ namespace BPChecklist
                 var st = states[id];
                 if (!st.done || !Counts(id)) continue;
                 done++;
-                lastDone = id;
                 if (st.time > 0f && st.time >= lastT) { prevT = lastT < 0f ? 0f : lastT; lastT = st.time; lastSplitId = id; }
                 else if (st.time > prevT) prevT = st.time;
             }
             segmentStart = lastT < 0f ? 0f : lastT;
             liveSegment.Reset();   // the loop below rewrites every split text
 
-            // stream view keeps the step ticked last; once that is unticked or reset, the last finished one in list order
+            // stream view keeps the step ticked by hand or by the app last, until the next save read (or it is unticked or reset).
+            // A step the save ticked is hidden at once: it is not kept (#169)
             ItemState ticked;
             if (lastTicked != null && states.TryGetValue(lastTicked, out ticked) && ticked.done) lastDone = lastTicked;
             else lastTicked = null;
