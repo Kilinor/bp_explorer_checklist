@@ -188,6 +188,22 @@ namespace BPChecklist.Tests
             Assert.IsTrue(state.done);
         }
 
+        [Test]
+        public void After_A_Reset_A_Hand_Tick_And_Untick_Before_The_First_Read_Keeps_The_Old_Run_Out_Of_The_Facts()
+        {
+            UseClassroomRule();
+            ReadClassroom(1, drafted: true, added: true); // the old run: Classroom Added
+            Assert.IsTrue(state.done);
+            Call("OnResetClicked"); // arms
+            Call("OnResetClicked");
+            Call("OnToggled", "a", true);
+            Call("OnToggled", "a", false); // before the new run's first read
+
+            ReadClassroom(2, drafted: true, added: true); // the new run shows Classroom Added too
+
+            Assert.IsTrue(state.done);
+        }
+
         // with Save running for real: progress.json on disk, written by the guarded atomic path (#169)
 
         [Test]

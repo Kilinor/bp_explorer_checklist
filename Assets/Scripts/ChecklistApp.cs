@@ -510,6 +510,7 @@ namespace BPChecklist
             resetArmed = false;
             SetResetArmed(false);
             progress.resetUtcTicks = System.DateTime.UtcNow.Ticks; // don't re-apply the previous run's save
+            lastRead = new BPSnapshot(); // the new run shows nothing yet: an untick before its first read records no facts, so a fact the first read shows is new (#169)
             autoSuppressed.Clear();
             stopWatcher.Disarm();
             igtDriven = false;
