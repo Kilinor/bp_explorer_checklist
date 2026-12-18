@@ -105,15 +105,24 @@ namespace BPChecklist
         }
 
         /// <summary>
-        /// #169: true when the save shows a fact for this trigger that the earlier read did not: one of its parts ("event:A || room:B"
-        /// has two) holds in <paramref name="now"/> and did not in <paramref name="before"/>. With no earlier read nothing is new.
+        /// #169: the parts of a trigger ("event:A || room:B" has two) that hold in the save. What a read shows of a row is kept
+        /// as this list, so the next read can tell a new fact from one it has seen before.
         /// </summary>
-        public static bool NewlyTrue(string trigger, BPSnapshot before, BPSnapshot now)
+        public static List<string> TrueParts(string trigger, BPSnapshot snap)
         {
-            if (before == null || now == null || string.IsNullOrWhiteSpace(trigger)) return false;
+            var parts = new List<string>();
+            if (snap == null || string.IsNullOrWhiteSpace(trigger)) return parts;
             foreach (string orPart in trigger.Split(new[] { "||" }, StringSplitOptions.RemoveEmptyEntries))
                 foreach (string part in orPart.Split(new[] { "&&" }, StringSplitOptions.RemoveEmptyEntries))
-                    if (Evaluate(part, now, 0) && !Evaluate(part, before, 0)) return true;
+                    if (Evaluate(part, snap, 0)) parts.Add(part.Trim());
+            return parts;
+        }
+
+        /// <summary>True when <paramref name="now"/> has a part that <paramref name="known"/> lacks. With nothing known, nothing is new.</summary>
+        public static bool HasNewPart(List<string> now, List<string> known)
+        {
+            if (now == null || known == null) return false;
+            foreach (var part in now) if (!known.Contains(part)) return true;
             return false;
         }
 

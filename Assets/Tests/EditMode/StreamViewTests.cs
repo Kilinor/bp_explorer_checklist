@@ -217,6 +217,43 @@ namespace BPChecklist.Tests
             Assert.IsFalse(Shown("flame_Schoolhouse")); // the whole Four Flames line is gone
         }
 
+        // a save tick hides a row only when every box of the row is complete (the owner's clarification on #169)
+
+        [Test]
+        public void One_Flame_The_Save_Ticks_Leaves_The_Four_Flames_Line_On_Screen()
+        {
+            ReadSave(1, "Gas Flame - Orchard");
+
+            Assert.IsTrue(Toggle("flame_Orchard").isOn);
+            Assert.IsTrue(Shown("flame_Orchard"));
+            Assert.IsTrue(Shown("flame_Gemstone"));
+        }
+
+        [Test]
+        public void A_New_Fact_For_A_Flame_Unticked_By_Hand_Ticks_It_But_Keeps_The_Line_While_Others_Are_Open()
+        {
+            ReadSave(1);
+            Toggle("flame_Orchard").isOn = true;
+            Toggle("flame_Orchard").isOn = false;
+
+            ReadSave(2, "Gas Flame - Orchard"); // the flame is lit: a new fact
+
+            Assert.IsTrue(Toggle("flame_Orchard").isOn);
+            Assert.IsFalse(((ProgressData)Get("progress")).unticked.Contains("flame_Orchard"));
+            Assert.IsTrue(Shown("flame_Orchard")); // Hovel and Schoolhouse are still open
+        }
+
+        [Test]
+        public void A_Flame_Ticked_By_Hand_That_The_Save_Marks_Keeps_The_Line_While_Others_Are_Open()
+        {
+            Toggle("flame_Hovel").isOn = true;
+
+            ReadSave(1, "Gas Flame - Hovel");
+
+            Assert.IsTrue(Toggle("flame_Hovel").isOn);
+            Assert.IsTrue(Shown("flame_Hovel"));
+        }
+
         [Test]
         public void A_Row_Ticked_By_Hand_That_The_Save_Then_Marks_Hides_Straight_Away()
         {

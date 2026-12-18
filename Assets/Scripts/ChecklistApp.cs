@@ -130,7 +130,7 @@ namespace BPChecklist
         List<string> autoSuppressed { get { return progress.unticked; } } // items the user manually unchecked
         System.DateTime ignoreSavesBeforeUtc = System.DateTime.MinValue;
 
-        BPSnapshot lastRead; // the save read before the one being applied: a hand untick holds until the save shows something new (#169)
+        BPSnapshot lastRead; // the save read last: what it shows of a row is kept when the row is unticked by hand (#169)
         string lastTicked;   // step ticked last by hand or by the app (click, Next, trophy): stream view keeps its row until the next save read (#169)
 
         // timer start/stop
@@ -355,6 +355,7 @@ namespace BPChecklist
             progress = progressFile.Value ?? new ProgressData();
             if (progress.collapsed == null) progress.collapsed = new List<string>();
             if (progress.unticked == null) progress.unticked = new List<string>();
+            if (progress.untickedFacts == null) progress.untickedFacts = new List<UntickedFacts>(); // an older progress.json has none
 
             var saved = new Dictionary<string, ItemState>();
             if (progress.items != null)
@@ -391,6 +392,7 @@ namespace BPChecklist
         void Save()
         {
             if (progress == null || badChecklist) return;
+            progress.PruneFacts();
             if (rtaClock != null) { progress.rta += rtaClock.Elapsed.TotalSeconds; rtaClock.Restart(); }
             progressFile.Write(progress);
         }
@@ -558,13 +560,23 @@ namespace BPChecklist
                 return;
             }
 
-            if (value) autoSuppressed.Remove(id); else autoSuppressed.Add(id);
+            if (value) autoSuppressed.Remove(id); else Untick(id);
             if (value) lastTicked = id;
             s.done = value;
             s.time = value ? RunTime : 0f;
             RefreshAll();
             Save();
             if (value && id == StopItemId && !AutoStop) StopRun(0f); // finishing by hand: nothing else will stop the clock
+        }
+
+        // an untick by hand: the save must not tick the row again while it shows what it shows now (#169). A row the save has not
+        // shown yet has nothing recorded: the first read after this notes what it shows and ticks nothing
+        void Untick(string id)
+        {
+            autoSuppressed.Add(id);
+            string trig;
+            if (lastRead != null && triggers.TryGetValue(id, out trig)) progress.SetFacts(id, BPTrigger.TrueParts(trig, lastRead));
+            else progress.DropFacts(id);
         }
 
         // right-click on a counter: one less, whether or not it is finished
@@ -582,7 +594,7 @@ namespace BPChecklist
             s.count = count;
             bool complete = count >= rv.counterMax;
             // taking one off a full counter is an untick: the save file must not fill it again
-            if (complete) autoSuppressed.Remove(id); else if (s.done) autoSuppressed.Add(id);
+            if (complete) autoSuppressed.Remove(id); else if (s.done) Untick(id);
             if (complete) lastTicked = id;
             s.done = complete;
             s.time = complete ? RunTime : 0f;
@@ -699,28 +711,36 @@ namespace BPChecklist
             // #169: a step ticked by hand stays on screen only until the next save read, then the stream view hides it
             bool released = lastTicked != null;
             lastTicked = null;
-            BPSnapshot before = lastRead;
             lastRead = snap;
-            ApplySnapshot(snap, before, released);
+            ApplySnapshot(snap, true, released);
         }
 
-        // the save's state applied to the checklist. before = the read before this one (null: no earlier read, or this is only
-        // a re-show of what the save already says, not a new read). The save overrides a hand tick (#169): a row unticked by
-        // hand stays unticked while the save shows what it showed then, but a new fact for the row ticks it again
-        void ApplySnapshot(BPSnapshot snap, BPSnapshot before, bool changed)
+        // the save's state applied to the checklist; newRead is false when this only shows again what the save already says.
+        // The save overrides a hand tick (#169): a row unticked by hand stays unticked while the save shows what it showed
+        // then (kept in progress.json, so also when the fact came while the checklist was closed), but a new fact for the
+        // row ticks it again as if it had never been unticked
+        void ApplySnapshot(BPSnapshot snap, bool newRead, bool changed)
         {
             changed |= FollowMineCart(snap);
+            bool factsChanged = false;
             foreach (var id in order)
             {
                 ItemState st = states[id];
                 string trig;
                 if (st.done || !triggers.TryGetValue(id, out trig)) continue;
-                if (!BPTrigger.Evaluate(trig, snap)) continue;
                 if (autoSuppressed.Contains(id))
                 {
-                    if (!BPTrigger.NewlyTrue(trig, before, snap)) continue;
+                    if (!newRead) continue;
+                    List<string> now = BPTrigger.TrueParts(trig, snap), known = progress.FactsFor(id);
+                    if (known == null || !BPTrigger.HasNewPart(now, known) || !BPTrigger.Evaluate(trig, snap))
+                    {
+                        factsChanged |= progress.SetFacts(id, now);
+                        continue;
+                    }
                     autoSuppressed.RemoveAll(x => x == id); // as if it had never been unticked: the save ticks it, and the view hides it
+                    progress.DropFacts(id);
                 }
+                else if (!BPTrigger.Evaluate(trig, snap)) continue;
 
                 st.done = true;
                 // the save is written at end of day, so this is when we noticed. With the clock stopped there is no split:
@@ -731,6 +751,7 @@ namespace BPChecklist
             }
 
             if (changed) { RefreshAll(); Save(); }
+            else if (factsChanged) Save();
         }
 
         // ------------------------------------------------------------------ refresh
