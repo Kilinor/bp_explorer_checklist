@@ -157,6 +157,84 @@ namespace BPChecklist.Tests
             Assert.IsNull(data.FactsFor("b"));
         }
 
+        // a save older than the last Reset is not applied again when the checklist shows it again (category switch, Reset checklist to default)
+
+        [Test]
+        public void After_A_Reset_A_Save_Shown_Again_Does_Not_Tick_The_Rows()
+        {
+            ReadSave();
+            Assert.IsTrue(state.done);
+            Call("OnResetClicked"); // arms
+            Call("OnResetClicked");
+            Assert.IsFalse(state.done);
+
+            var old = new BPSnapshot { slotFound = true, fileWriteUtc = DateTime.UtcNow.AddMinutes(-10) };
+            old.fields["Done"] = "true";
+            Call("ApplySnapshot", old, false, false);
+
+            Assert.IsFalse(state.done);
+        }
+
+        [Test]
+        public void A_Save_Written_After_The_Reset_Is_Shown_Again_As_Before()
+        {
+            Call("OnResetClicked");
+            Call("OnResetClicked");
+
+            var fresh = new BPSnapshot { slotFound = true, fileWriteUtc = DateTime.UtcNow.AddMinutes(1) };
+            fresh.fields["Done"] = "true";
+            Call("ApplySnapshot", fresh, false, false);
+
+            Assert.IsTrue(state.done);
+        }
+
+        // with Save running for real: progress.json on disk, written by the guarded atomic path (#169)
+
+        [Test]
+        public void The_Facts_Go_To_Progress_Json_And_A_Relaunch_Reads_Them_Back()
+        {
+            UseClassroomRule();
+            string path = UseRealSave();
+            ReadClassroom(1, drafted: true, added: false);
+            Call("OnToggled", "a", false); // saves the facts of that read
+            ReadClassroom(2, drafted: true, added: false);
+
+            string json = File.ReadAllText(path);
+            Assert.IsTrue(json.Contains("\"unticked\""));
+            Assert.IsTrue(json.Contains("room:Classroom"));
+            Relaunch(json);
+            ReadClassroom(3, drafted: true, added: true); // Classroom Added while the checklist was closed
+
+            Assert.IsTrue(state.done);
+        }
+
+        [Test]
+        public void Ticking_The_Row_Again_Removes_Its_Facts_From_Progress_Json()
+        {
+            UseClassroomRule();
+            string path = UseRealSave();
+            ReadClassroom(1, drafted: true, added: false);
+            Call("OnToggled", "a", false);
+            Assert.IsTrue(File.ReadAllText(path).Contains("room:Classroom"));
+
+            Call("OnToggled", "a", true);
+            ReadClassroom(2, drafted: true, added: false);
+
+            Assert.IsFalse(File.ReadAllText(path).Contains("room:Classroom"));
+            Assert.IsNull(((ProgressData)Get("progress")).FactsFor("a"));
+        }
+
+        // Save for real: badChecklist off and a progress file in a temp folder
+        string UseRealSave()
+        {
+            string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + "_progress.json");
+            Set("progressPath", path);
+            Set("progressFile", new GuardedFile<ProgressData>(path,
+                text => JsonUtility.FromJson<ProgressData>(text), data => JsonUtility.ToJson(data, true)));
+            Set("badChecklist", false);
+            return path;
+        }
+
         void UseClassroomRule()
         {
             trigger = "event:Classroom_Added || room:Classroom";
