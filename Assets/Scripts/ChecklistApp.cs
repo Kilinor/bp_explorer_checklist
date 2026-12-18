@@ -130,6 +130,7 @@ namespace BPChecklist
         List<string> autoSuppressed { get { return progress.unticked; } } // items the user manually unchecked
         System.DateTime ignoreSavesBeforeUtc = System.DateTime.MinValue;
 
+        BPSnapshot lastRead; // the save read before the one being applied: a hand untick holds until the save shows something new (#169)
         string lastTicked;   // step ticked last by hand or by the app (click, Next, trophy): stream view keeps its row until the next save read (#169)
 
         // timer start/stop
@@ -698,19 +699,28 @@ namespace BPChecklist
             // #169: a step ticked by hand stays on screen only until the next save read, then the stream view hides it
             bool released = lastTicked != null;
             lastTicked = null;
-            ApplySnapshot(snap, released);
+            BPSnapshot before = lastRead;
+            lastRead = snap;
+            ApplySnapshot(snap, before, released);
         }
 
-        // the save's state applied to the checklist; also used to re-show what the save already says (not a new read)
-        void ApplySnapshot(BPSnapshot snap, bool changed)
+        // the save's state applied to the checklist. before = the read before this one (null: no earlier read, or this is only
+        // a re-show of what the save already says, not a new read). The save overrides a hand tick (#169): a row unticked by
+        // hand stays unticked while the save shows what it showed then, but a new fact for the row ticks it again
+        void ApplySnapshot(BPSnapshot snap, BPSnapshot before, bool changed)
         {
             changed |= FollowMineCart(snap);
             foreach (var id in order)
             {
                 ItemState st = states[id];
                 string trig;
-                if (st.done || autoSuppressed.Contains(id) || !triggers.TryGetValue(id, out trig)) continue;
+                if (st.done || !triggers.TryGetValue(id, out trig)) continue;
                 if (!BPTrigger.Evaluate(trig, snap)) continue;
+                if (autoSuppressed.Contains(id))
+                {
+                    if (!BPTrigger.NewlyTrue(trig, before, snap)) continue;
+                    autoSuppressed.RemoveAll(x => x == id); // as if it had never been unticked: the save ticks it, and the view hides it
+                }
 
                 st.done = true;
                 // the save is written at end of day, so this is when we noticed. With the clock stopped there is no split:

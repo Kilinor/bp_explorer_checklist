@@ -104,6 +104,19 @@ namespace BPChecklist
             return Evaluate(trigger, snap, 0);
         }
 
+        /// <summary>
+        /// #169: true when the save shows a fact for this trigger that the earlier read did not: one of its parts ("event:A || room:B"
+        /// has two) holds in <paramref name="now"/> and did not in <paramref name="before"/>. With no earlier read nothing is new.
+        /// </summary>
+        public static bool NewlyTrue(string trigger, BPSnapshot before, BPSnapshot now)
+        {
+            if (before == null || now == null || string.IsNullOrWhiteSpace(trigger)) return false;
+            foreach (string orPart in trigger.Split(new[] { "||" }, StringSplitOptions.RemoveEmptyEntries))
+                foreach (string part in orPart.Split(new[] { "&&" }, StringSplitOptions.RemoveEmptyEntries))
+                    if (Evaluate(part, now, 0) && !Evaluate(part, before, 0)) return true;
+            return false;
+        }
+
         static bool Evaluate(string trigger, BPSnapshot snap, int depth)
         {
             if (snap == null || string.IsNullOrWhiteSpace(trigger) || depth > 2) return false;

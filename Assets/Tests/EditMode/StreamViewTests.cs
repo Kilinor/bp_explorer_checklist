@@ -29,6 +29,10 @@ namespace BPChecklist.Tests
             section.items.Add(new ChecklistItem { id = "box", text = "Knight", group = "Chess" });
             section.items.Add(new ChecklistItem { id = "high", text = "High" });
             section.items.Add(new ChecklistItem { id = "low", text = "Low" });
+            section.items.Add(new ChecklistItem { id = "classroom", text = "Classroom", trigger = "event:Classroom_Added || room:Classroom" });
+            string[] flames = { "Orchard", "Gemstone", "Hovel", "Schoolhouse" };
+            foreach (var flame in flames)
+                section.items.Add(new ChecklistItem { id = "flame_" + flame, text = flame, group = "Four Flames", trigger = "event:Gas_" + flame });
             var definition = new ChecklistDefinition();
             definition.sections.Add(section);
 
@@ -42,7 +46,7 @@ namespace BPChecklist.Tests
             {
                 ((List<string>)Get("order")).Add(item.id);
                 ((Dictionary<string, ItemState>)Get("states"))[item.id] = new ItemState { id = item.id };
-                ((Dictionary<string, string>)Get("triggers"))[item.id] = "field:" + item.id; // the save ticks it with the field of its own id
+                ((Dictionary<string, string>)Get("triggers"))[item.id] = string.IsNullOrEmpty(item.trigger) ? "field:" + item.id : item.trigger; // else the save ticks it with the field of its own id
             }
 
             Type srcType = Type.GetType("BPChecklist.SpeedrunComClient, Assembly-CSharp", true);
@@ -166,25 +170,85 @@ namespace BPChecklist.Tests
             Assert.IsTrue(Shown("high"));
         }
 
-        // point 2 of the owner's answer: a hand untick holds, however many days later the save shows the flame lit
+        // the save overrides a hand tick (#169): an untick holds against what the save showed then, not against a new fact
+
         [Test]
-        public void A_Row_Unticked_By_Hand_Is_Not_Ticked_By_A_Save_Days_Later()
+        public void A_Row_Unticked_After_The_Save_Ticked_It_Stays_Unticked_Across_Later_Saves()
+        {
+            ReadRooms(1, new string[0], "Classroom"); // drafted: ticked, and hidden
+            Assert.IsTrue(Toggle("classroom").isOn);
+            Toggle("classroom").isOn = false;
+
+            ReadRooms(2, new string[0], "Classroom");
+            ReadRooms(5, new string[0], "Classroom");
+
+            Assert.IsFalse(Toggle("classroom").isOn);
+            Assert.IsTrue(Shown("classroom"));
+        }
+
+        [Test]
+        public void A_New_Save_Event_Ticks_The_Row_Unticked_By_Hand_And_Hides_It()
+        {
+            ReadRooms(1, new string[0], "Classroom"); // drafted
+            Toggle("classroom").isOn = false;
+            ReadRooms(2, new string[0], "Classroom");
+            Assert.IsFalse(Toggle("classroom").isOn);
+
+            ReadRooms(3, new[] { "Classroom Added" }, "Classroom"); // added from the Studio
+
+            Assert.IsTrue(Toggle("classroom").isOn);
+            Assert.IsFalse(Shown("classroom"));
+            Assert.IsFalse(((ProgressData)Get("progress")).unticked.Contains("classroom"));
+        }
+
+        [Test]
+        public void The_Last_Flame_Lit_Ticks_The_Box_Unticked_By_Hand_And_Hides_The_Line()
+        {
+            ReadSave(1, "Gas Flame - Orchard", "Gas Flame - Gemstone", "Gas Flame - Hovel");
+            Toggle("flame_Schoolhouse").isOn = true;
+            Toggle("flame_Schoolhouse").isOn = false;
+            ReadSave(2, "Gas Flame - Orchard", "Gas Flame - Gemstone", "Gas Flame - Hovel");
+            Assert.IsFalse(Toggle("flame_Schoolhouse").isOn);
+            Assert.IsTrue(Shown("flame_Schoolhouse"));
+
+            ReadSave(5, "Gas Flame - Orchard", "Gas Flame - Gemstone", "Gas Flame - Hovel", "Gas Flame - Schoolhouse");
+
+            Assert.IsTrue(Toggle("flame_Schoolhouse").isOn);
+            Assert.IsFalse(Shown("flame_Schoolhouse")); // the whole Four Flames line is gone
+        }
+
+        [Test]
+        public void A_Row_Ticked_By_Hand_That_The_Save_Then_Marks_Hides_Straight_Away()
+        {
+            Toggle("high").isOn = true;
+            Assert.IsTrue(Shown("high"));
+
+            ReadSave(1, "high");
+
+            Assert.IsTrue(Toggle("high").isOn);
+            Assert.IsFalse(Shown("high"));
+        }
+
+        [Test]
+        public void A_Hand_Untick_Holds_For_A_First_Read_After_A_Relaunch()
         {
             Toggle("high").isOn = true;
             Toggle("high").isOn = false;
+            Set("lastRead", null); // a new launch has no earlier read to compare with
 
-            ReadSave(2);
-            ReadSave(5, "high");
+            ReadSave(1, "high");
 
             Assert.IsFalse(Toggle("high").isOn);
-            Assert.IsTrue(Shown("high"));
         }
 
         // a snapshot that shows the given fields as set; each read is newer than the last
-        void ReadSave(int day, params string[] fields)
+        void ReadSave(int day, params string[] fields) { ReadRooms(day, fields); }
+
+        void ReadRooms(int day, string[] fields, params string[] rooms)
         {
             var snapshot = new BPSnapshot { slotFound = true, day = day, fileWriteUtc = DateTime.UtcNow.AddMinutes(day) };
             foreach (var f in fields) snapshot.fields[f] = "true";
+            if (rooms != null) foreach (var r in rooms) snapshot.rooms[r] = 1;
             Call("OnSnapshot", snapshot);
         }
 
