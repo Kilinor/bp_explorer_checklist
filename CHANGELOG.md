@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.1
+
+### Fixes
+- **A row unticked by hand stays unticked until the save shows something new** (#169): the untick holds against what the save showed when it was made. The same facts in a later read, or after a relaunch, do not tick it again. A new fact for that row ticks it again and forgets the untick (Classroom Added from the Drafting Studio, the last of the Four Flames). `progress.json` now keeps those facts for each unticked row (`untickedFacts`); an older `progress.json` without them loads and holds the untick on its first read.
+- **Stream view hides a row only when every box on it is ticked** (#169): a row the save ticks hides at once; a row ticked by hand stays until the next save read. The Four Flames line stays while a flame is still unlit.
+- **Reset forgets the old run's save** (#169): a save older than the Reset is not applied again, also when it is only shown again. A hand tick and untick before the new run's first read records nothing from the old run, so a fact in that first read ticks the row.
+
 ## 1.3.0
 
 ### New feature
