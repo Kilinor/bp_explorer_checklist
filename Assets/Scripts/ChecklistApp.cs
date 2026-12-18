@@ -130,7 +130,7 @@ namespace BPChecklist
         List<string> autoSuppressed { get { return progress.unticked; } } // items the user manually unchecked
         System.DateTime ignoreSavesBeforeUtc = System.DateTime.MinValue;
 
-        string lastTicked;   // step ticked last (click, Next or trophy): stream view keeps its row
+        string lastTicked;   // step ticked last by hand or by the app (click, Next, trophy): stream view keeps its row until the next save read (#169)
 
         // timer start/stop
         RegionWatcher stopWatcher;    // Explorer's Trophy title card settles -> stop, back-dated to the trophy vanishing
@@ -695,7 +695,16 @@ namespace BPChecklist
         {
             if (snap.fileWriteUtc.Ticks <= progress.resetUtcTicks) return; // save is older than the last Reset
 
-            bool changed = FollowMineCart(snap);
+            // #169: a step ticked by hand stays on screen only until the next save read, then the stream view hides it
+            bool released = lastTicked != null;
+            lastTicked = null;
+            ApplySnapshot(snap, released);
+        }
+
+        // the save's state applied to the checklist; also used to re-show what the save already says (not a new read)
+        void ApplySnapshot(BPSnapshot snap, bool changed)
+        {
+            changed |= FollowMineCart(snap);
             foreach (var id in order)
             {
                 ItemState st = states[id];
@@ -726,7 +735,7 @@ namespace BPChecklist
             currentId = FirstUndone();
 
             // latest split = the finished step with the highest time; the one before it gives the segment length
-            string lastDone = null, lastSplitId = null;
+            string lastDone = null, lastSplitId = null;  // lastDone: the row the stream view keeps (the last one ticked by hand), else none
             float lastT = -1f, prevT = 0f;
             int done = 0;
             foreach (var id in order)
@@ -734,14 +743,14 @@ namespace BPChecklist
                 var st = states[id];
                 if (!st.done || !Counts(id)) continue;
                 done++;
-                lastDone = id;
                 if (st.time > 0f && st.time >= lastT) { prevT = lastT < 0f ? 0f : lastT; lastT = st.time; lastSplitId = id; }
                 else if (st.time > prevT) prevT = st.time;
             }
             segmentStart = lastT < 0f ? 0f : lastT;
             liveSegment.Reset();   // the loop below rewrites every split text
 
-            // stream view keeps the step ticked last; once that is unticked or reset, the last finished one in list order
+            // stream view keeps the step ticked by hand or by the app last, until the next save read (or it is unticked or reset).
+            // A step the save ticked is hidden at once: it is not kept (#169)
             ItemState ticked;
             if (lastTicked != null && states.TryGetValue(lastTicked, out ticked) && ticked.done) lastDone = lastTicked;
             else lastTicked = null;

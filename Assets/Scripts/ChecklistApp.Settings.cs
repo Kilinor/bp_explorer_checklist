@@ -292,7 +292,7 @@ namespace BPChecklist
             triggers.Clear();
             LoadData();
             RebuildUI();
-            if (monitor != null && monitor.Latest != null) OnSnapshot(monitor.Latest); // re-apply what the save already shows
+            if (monitor != null && monitor.Latest != null) ApplySnapshot(monitor.Latest, false); // re-apply what the save already shows
             OpenSettings(); // redraw so the selection and the cards update
         }
 
@@ -665,7 +665,7 @@ namespace BPChecklist
             igtDriven = false;
             igt.ResetRun();
             RebuildUI();
-            if (monitor != null && monitor.Latest != null) OnSnapshot(monitor.Latest); // re-apply what the save already shows
+            if (monitor != null && monitor.Latest != null) ApplySnapshot(monitor.Latest, false); // re-apply what the save already shows
         }
     }
 }
