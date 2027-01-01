@@ -94,6 +94,8 @@ namespace BPChecklist
             }
             catch (Exception e) { Warn("could not save: " + e.Message); return false; }
 
+            if (Problem != null && State == FileState.Corrupt)
+                Problem = Path.GetFileName(path) + " had an error: it was replaced and the old one kept as .corrupt.";
             Value = value;
             State = FileState.Ok;
             backupBad = false;

@@ -63,6 +63,7 @@ namespace BPChecklist
         public bool HasReference { get { return refGray != null; } }
         public float Score { get; private set; }
         public string Status { get; private set; }
+        public string SettingsProblem { get { return settingsFile != null ? settingsFile.Problem : null; } }
         public Texture2D Preview { get; private set; }
         public int RegionWidth { get { return lastW > 0 ? lastW : settings != null ? settings.width : 0; } }
         public int RegionHeight { get { return lastH > 0 ? lastH : settings != null ? settings.height : 0; } }

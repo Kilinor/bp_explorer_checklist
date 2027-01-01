@@ -400,7 +400,7 @@ namespace BPChecklist
             ui.img = rt.gameObject.AddComponent<RawImage>();
             ui.img.enabled = false; // until the first capture arrives
 
-            ui.info = NewText("WatchInfo", card, w.Status, 11, TextAnchor.UpperLeft, MutedColor);
+            ui.info = NewText("WatchInfo", card, WatcherInfoText(w), 11, TextAnchor.UpperLeft, MutedColor);
             NewButton(card, "Calibrate (5 s countdown)", ButtonColor, () => w.CalibrateIn(5f), 12);
             if (w == stopWatcher)
             {
@@ -556,6 +556,8 @@ namespace BPChecklist
 
         string IgtInfoText() { return WithProblem(igt.Status, igt.SettingsProblem); }
 
+        static string WatcherInfoText(RegionWatcher w) { return WithProblem(w.Status, w.SettingsProblem); }
+
         static string WithProblem(string text, string problem) { return problem == null ? text : text + "\n" + problem; }
 
         // live updates while the panel is open (called every frame from Update)
@@ -575,7 +577,7 @@ namespace BPChecklist
 
             foreach (var ui in watcherUis)
             {
-                if (texts && ui.info != null) ui.info.text = ui.w.Status;
+                if (texts && ui.info != null) ui.info.text = WatcherInfoText(ui.w);
                 if (ui.img != null && ui.w.Preview != null)
                 {
                     if (ui.img.texture != ui.w.Preview) ui.img.texture = ui.w.Preview;
