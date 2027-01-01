@@ -85,6 +85,10 @@ namespace BPChecklist
             pbText.horizontalOverflow = HorizontalWrapMode.Overflow; // "Unofficial (paused)" must not wrap
             Place(pbText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-12, -20), new Vector2(130, 16));
 
+            // under a finished run's result: "Segmented (1 break)" (#180)
+            breaksText = NewText("Breaks", header, "", 11, TextAnchor.MiddleRight, MutedColor);
+            Place(breaksText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-12, -36), new Vector2(130, 16));
+
             // world record from speedrun.com, on a full-width line below the timer so the holder's name is never cut
             wrText = NewText("WorldRecord", header, "", 11, TextAnchor.MiddleRight, MutedColor);
             wrText.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -147,6 +151,10 @@ namespace BPChecklist
             IconButton(bar, UiSprites.Icon.Gear, ButtonColor, ToggleSettings);
 
             SetResetArmed(resetArmed);
+
+            // just above the buttons, no height until there is something to say (#180)
+            pauseHintText = NewText("PauseHint", root, "", 11, TextAnchor.MiddleCenter, WarnColor);
+            Place(pauseHintText.rectTransform, new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, FooterH), new Vector2(-16, 0));
         }
 
         ButtonUi IconButton(Transform parent, UiSprites.Icon icon, Color fill, UnityAction onClick)
@@ -161,12 +169,13 @@ namespace BPChecklist
         void UpdateStartLabel()
         {
             if (startBtn == null) return;
-            startBtn.label.text = StartButton.Label(progress, running);
+            startBtn.label.text = pauseArmed ? "Sure?" : StartButton.Label(progress, running); // like Reset (#180)
             startBtn.icon.sprite = UiSprites.Get(running ? UiSprites.Icon.Pause : UiSprites.Icon.Play);
-            SetFill(startBtn, running ? PauseColor : GoColor);
-            Color ink = running ? InkOnLight : TextColor;
+            SetFill(startBtn, pauseArmed ? DangerColor : running ? PauseColor : GoColor);
+            Color ink = running && !pauseArmed ? InkOnLight : TextColor;
             startBtn.label.color = ink;
             startBtn.icon.color = ink;
+            UpdatePauseHint();
         }
 
         // Reset needs a second tap within 3 s: the button turns red and asks.
