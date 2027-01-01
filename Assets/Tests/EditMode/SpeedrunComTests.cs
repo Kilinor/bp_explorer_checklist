@@ -46,6 +46,30 @@ namespace BPChecklist.Tests
             Assert.AreEqual(7.0, MiniJson.Num(o, "missing", 7));
         }
 
+        [TestCase("[", "]")]
+        [TestCase("{\"a\":", "}")]
+        public void MiniJson_Limits_Nesting(string open, string close)
+        {
+            Assert.DoesNotThrow(() => MiniJson.Parse(Nest(open, close, 64)));
+            Assert.Throws<System.FormatException>(() => MiniJson.Parse(Nest(open, close, 65)));
+        }
+
+        static string Nest(string open, string close, int depth)
+        {
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < depth; i++) sb.Append(open);
+            sb.Append('1');
+            for (int i = 0; i < depth; i++) sb.Append(close);
+            return sb.ToString();
+        }
+
+        [Test]
+        public void MiniJson_Nesting_Limit_Does_Not_Count_Siblings()
+        {
+            var list = (List<object>)MiniJson.Parse("[" + string.Join(",", System.Linq.Enumerable.Repeat("{\"a\":[]}", 100)) + "]");
+            Assert.AreEqual(100, list.Count);
+        }
+
         [Test]
         public void MiniJson_Rejects_Broken_Text()
         {

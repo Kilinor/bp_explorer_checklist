@@ -11,11 +11,14 @@ namespace BPChecklist
     /// </summary>
     public static class MiniJson
     {
+        // the parser recurses once per level, so a limit keeps a hostile reply from overflowing the stack
+        const int MaxDepth = 64;
+
         public static object Parse(string json)
         {
             if (json == null) return null;
             int i = 0;
-            object v = Value(json, ref i);
+            object v = Value(json, ref i, 0);
             Skip(json, ref i);
             if (i != json.Length) throw new FormatException("Unexpected text after JSON at " + i);
             return v;
@@ -65,13 +68,15 @@ namespace BPChecklist
             while (i < s.Length && char.IsWhiteSpace(s[i])) i++;
         }
 
-        static object Value(string s, ref int i)
+        // `depth`: how many objects and arrays this value is inside
+        static object Value(string s, ref int i, int depth)
         {
             Skip(s, ref i);
             if (i >= s.Length) throw new FormatException("Unexpected end of JSON");
             char c = s[i];
-            if (c == '{') return ParseObject(s, ref i);
-            if (c == '[') return ParseArray(s, ref i);
+            if ((c == '{' || c == '[') && depth >= MaxDepth) throw new FormatException("JSON nested too deeply at " + i);
+            if (c == '{') return ParseObject(s, ref i, depth + 1);
+            if (c == '[') return ParseArray(s, ref i, depth + 1);
             if (c == '"') return ParseString(s, ref i);
             if (Word(s, ref i, "true")) return true;
             if (Word(s, ref i, "false")) return false;
@@ -86,7 +91,7 @@ namespace BPChecklist
             return true;
         }
 
-        static Dictionary<string, object> ParseObject(string s, ref int i)
+        static Dictionary<string, object> ParseObject(string s, ref int i, int depth)
         {
             var d = new Dictionary<string, object>();
             i++; // {
@@ -100,7 +105,7 @@ namespace BPChecklist
                 Skip(s, ref i);
                 if (i >= s.Length || s[i] != ':') throw new FormatException("Expected ':' at " + i);
                 i++;
-                d[key] = Value(s, ref i);
+                d[key] = Value(s, ref i, depth);
                 Skip(s, ref i);
                 if (i >= s.Length) throw new FormatException("Unexpected end of JSON in an object");
                 if (s[i] == ',') { i++; continue; }
@@ -109,7 +114,7 @@ namespace BPChecklist
             }
         }
 
-        static List<object> ParseArray(string s, ref int i)
+        static List<object> ParseArray(string s, ref int i, int depth)
         {
             var list = new List<object>();
             i++; // [
@@ -117,7 +122,7 @@ namespace BPChecklist
             if (i < s.Length && s[i] == ']') { i++; return list; }
             while (true)
             {
-                list.Add(Value(s, ref i));
+                list.Add(Value(s, ref i, depth));
                 Skip(s, ref i);
                 if (i >= s.Length) throw new FormatException("Unexpected end of JSON in an array");
                 if (s[i] == ',') { i++; continue; }
