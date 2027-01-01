@@ -283,6 +283,51 @@ namespace BPChecklist.Tests
             Assert.AreEqual("Save and Quit to the main title first, then pause.", Label("pauseHintText"));
         }
 
+        [Test]
+        public void A_Pause_Is_Judged_On_The_Running_Clock_Not_The_Last_Saved_Time()
+        {
+            Tap();
+            Clock(7199.99);              // last saved just short of 2 hours
+            Set("rtaClock", System.Diagnostics.Stopwatch.StartNew());
+            System.Threading.Thread.Sleep(30);
+
+            Call("UpdatePauseHint");
+            Assert.AreEqual("Save and Quit to the main title first, then pause.", Label("pauseHintText"));
+
+            Tap();
+            Assert.IsFalse(Running, "a break takes one tap");
+            Assert.AreEqual(1, Progress.breaks);
+            Assert.IsFalse(Progress.wasPaused);
+        }
+
+        [Test]
+        public void A_Run_Started_After_A_Reset_During_A_Break_Is_Judged_Again()
+        {
+            Tap();
+            Clock(7200);
+            Tap();                       // on a break
+            Call("OnResetClicked");
+            Call("OnResetClicked");
+
+            Tap();
+            Clock(100);
+            Relaunch(JsonUtility.ToJson(Progress)); // closed long before 2 hours
+            Tap();
+
+            Assert.IsTrue(Progress.wasPaused);
+        }
+
+        [Test]
+        public void No_Message_After_A_Finish_While_The_Clock_Is_Stopped()
+        {
+            Tap();
+            Clock(7200);
+            Finish();
+            Call("UpdatePauseHint");
+
+            Assert.AreEqual("", Label("pauseHintText"));
+        }
+
         // ---- helpers
 
         void Launch(ProgressData progress)
