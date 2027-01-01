@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
@@ -28,6 +29,21 @@ namespace BPChecklist.Tests
             Type factory = Type.GetType("BPChecklist.ProcessMemoryFactory, Assembly-CSharp", true);
             Assert.AreEqual(OnWindows, factory.GetNestedType("WinProcessMemory", BindingFlags.NonPublic) != null, "kernel32.dll reader");
             Assert.AreEqual(OnLinux, factory.GetNestedType("LinuxProcessMemory", BindingFlags.NonPublic) != null, "/proc reader");
+        }
+
+        // #176: candidates come largest first; one that can't be opened (another user's) must not end the search
+        [TestCase(2, 7, TestName = "A_Process_That_Cannot_Be_Opened_Is_Passed_Over")]
+        [TestCase(0, -13, TestName = "When_No_Process_Opens_The_First_Ones_Error_Is_Reported")]
+        public void Linux_Opens_The_First_Process_It_Can(int openable, int expected)
+        {
+            if (!OnLinux) Assert.Ignore("/proc reader");
+            Type reader = Type.GetType("BPChecklist.ProcessMemoryFactory, Assembly-CSharp", true)
+                .GetNestedType("LinuxProcessMemory", BindingFlags.NonPublic);
+            Func<int, int> openMem = pid => pid == openable ? 7 : pid == 1 ? -13 : -1;
+            var args = new object[] { new List<int> { 1, 2, 3 }, openMem, 0 };
+
+            Assert.AreEqual(expected, reader.GetMethod("OpenFirst", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, args));
+            Assert.AreEqual(openable == 0 ? 1 : openable, args[2]);
         }
     }
 }
