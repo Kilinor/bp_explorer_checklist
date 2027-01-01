@@ -243,6 +243,46 @@ namespace BPChecklist.Tests
             Assert.AreEqual(unofficial, pbFile.Best == null);
         }
 
+        [Test]
+        public void A_Crash_After_A_Break_And_Resume_Is_Judged_Again()
+        {
+            Tap();
+            BreakAt(7200);
+            Clock(7300);
+            Relaunch(JsonUtility.ToJson(Progress)); // closed 100 s into the second section
+
+            Tap();
+            Assert.IsTrue(Progress.wasPaused);
+            Finish();
+            Assert.IsNull(pbFile.Best);
+        }
+
+        [Test]
+        public void The_Segmented_Note_Is_Only_For_A_Finished_Official_Run()
+        {
+            Tap();
+            BreakAt(7200);
+            Call("UpdatePbText");
+            Assert.AreEqual("", Label("breaksText"), "still running");
+
+            Clock(7300);
+            Tap();
+            Tap();                       // paused too early
+            Tap();
+            Finish();
+            Assert.AreEqual("", Label("breaksText"), "unofficial");
+        }
+
+        [Test]
+        public void The_Message_Appears_By_Itself_While_Running()
+        {
+            Tap();
+            Clock(7200);
+            Call("Update");
+
+            Assert.AreEqual("Save and Quit to the main title first, then pause.", Label("pauseHintText"));
+        }
+
         // ---- helpers
 
         void Launch(ProgressData progress)
