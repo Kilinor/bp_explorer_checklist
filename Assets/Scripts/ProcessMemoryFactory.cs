@@ -27,6 +27,22 @@ namespace BPChecklist
 #endif
         }
 
+        // Candidates are (memory used, pid). The largest one that opens is taken: another user's game can't be opened,
+        // however large it is (#178). open returns a handle, or minus an error code; if none opens, the largest one's.
+        static long OpenLargest(List<KeyValuePair<long, int>> candidates, Func<int, long> open, out int pid)
+        {
+            candidates.Sort((a, b) => b.Key.CompareTo(a.Key));
+            pid = 0;
+            long firstError = 0;
+            foreach (var candidate in candidates)
+            {
+                long handle = open(candidate.Value);
+                if (handle > 0) { pid = candidate.Value; return handle; }
+                if (pid == 0) { pid = candidate.Value; firstError = handle; }
+            }
+            return firstError;
+        }
+
 #if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
         sealed class WinProcessMemory : IProcessMemory
         {
@@ -63,36 +79,37 @@ namespace BPChecklist
                 catch (Exception e) { error = e.Message; return null; }
                 if (procs.Length == 0) { error = "not running"; notRunning = true; return null; }
 
-                int pid = 0;
-                long bestWs = -1;
+                var candidates = new List<KeyValuePair<long, int>>();   // working set, pid
                 try
                 {
                     foreach (var p in procs)
                     {
-                        try
-                        {
-                            long ws = p.WorkingSet64;
-                            if (pid == 0 || ws > bestWs) { bestWs = ws; pid = p.Id; }
-                        }
-                        catch (Exception)
-                        {
-                            if (pid == 0) try { pid = p.Id; } catch (Exception) { }
-                        }
+                        long ws = -1;                                   // unreadable: tried last
+                        try { ws = p.WorkingSet64; } catch (Exception) { }
+                        try { if (p.Id > 0) candidates.Add(new KeyValuePair<long, int>(ws, p.Id)); } catch (Exception) { }
                     }
                 }
                 finally
                 {
                     foreach (var p in procs) p.Dispose();
                 }
-                if (pid <= 0) { error = "not running"; notRunning = true; return null; }
+                if (candidates.Count == 0) { error = "not running"; notRunning = true; return null; }
 
-                IntPtr h = OpenProcess(0x0410 /* QUERY_INFORMATION | VM_READ */, false, pid);
-                if (h == IntPtr.Zero)
+                int pid;
+                long h = OpenLargest(candidates, OpenHandle, out pid);
+                if (h <= 0)
                 {
-                    error = "OpenProcess failed, error " + Marshal.GetLastWin32Error() + " (run this app and the game as the same user, not one as admin)";
+                    error = "OpenProcess failed, error " + (-h) + " (run this app and the game as the same user, not one as admin)";
                     return null;
                 }
-                return new WinProcessMemory(h, pid);
+                return new WinProcessMemory((IntPtr)h, pid);
+            }
+
+            // the handle, or minus the error code
+            static long OpenHandle(int pid)
+            {
+                IntPtr h = OpenProcess(0x0410 /* QUERY_INFORMATION | VM_READ */, false, pid);
+                return h != IntPtr.Zero ? (long)h : -Math.Max(1, Marshal.GetLastWin32Error());
             }
 
             public bool IsAlive
