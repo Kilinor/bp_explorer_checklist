@@ -59,6 +59,12 @@ namespace BPChecklist
     public static class SpeedrunCom
     {
         public const string Api = "https://www.speedrun.com/api/v1";
+        public const int MaxNameLength = 40;     // names and labels from the site are cut to this; about what the header line fits
+
+        static string Cap(string s)
+        {
+            return s == null || s.Length <= MaxNameLength ? s : s.Substring(0, MaxNameLength - 1) + "\u2026";
+        }
 
         public static string GamesUrl(string game) { return Api + "/games?name=" + Uri.EscapeDataString(game) + "&max=50"; }
         public static string GameByAbbreviationUrl(string game) { return Api + "/games?abbreviation=" + Uri.EscapeDataString(game); }
@@ -111,7 +117,7 @@ namespace BPChecklist
             {
                 if (MiniJson.Str(c, "type") == "per-level") continue;
                 if (Normalize(MiniJson.Str(c, "name")) != want) continue;
-                name = MiniJson.Str(c, "name");
+                name = Cap(MiniJson.Str(c, "name"));
                 return MiniJson.Str(c, "id");
             }
             return null;
@@ -151,7 +157,7 @@ namespace BPChecklist
                     chosen[varId] = pick;
                     labels.Add(Label(values[pick]));
                 }
-            display = string.Join(", ", labels.ToArray());
+            display = Cap(string.Join(", ", labels.ToArray()));
             return chosen;
         }
 
@@ -212,7 +218,7 @@ namespace BPChecklist
                     }
                     if (!string.IsNullOrEmpty(n)) names.Add(n);
                 }
-            player = string.Join(" & ", names.ToArray());
+            player = Cap(string.Join(" & ", names.ToArray()));
             return seconds > 0;
         }
 

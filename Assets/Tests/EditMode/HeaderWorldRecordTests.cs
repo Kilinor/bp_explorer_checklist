@@ -53,6 +53,15 @@ namespace BPChecklist.Tests
             Assert.LessOrEqual(WorldRecord.preferredWidth, WorldRecord.rectTransform.rect.width);
         }
 
+        // #174: tags in a name from speedrun.com are not formatting
+        [Test]
+        public void Names_Are_Plain_Text_And_The_Last_Split_Keeps_Its_Colours()
+        {
+            Assert.IsFalse(WorldRecord.supportRichText);
+            Assert.IsTrue(header.Find("LastSplit").GetComponent<Text>().supportRichText);
+            Assert.IsTrue(header.Find("LastSplitTime").GetComponent<Text>().supportRichText);
+        }
+
         [Test]
         public void The_World_Record_Line_Overlaps_Nothing_And_Stays_In_The_Header()
         {

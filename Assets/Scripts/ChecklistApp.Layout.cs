@@ -110,8 +110,10 @@ namespace BPChecklist
             // last split: which step, how long it took, and the split time
             lastSplitName = NewText("LastSplit", header, "", 11, TextAnchor.MiddleLeft, MutedColor);
             lastSplitName.verticalOverflow = VerticalWrapMode.Truncate;
+            lastSplitName.supportRichText = true;
             Place(lastSplitName.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(12, -100), new Vector2(-160, 18));
             lastSplitTime = NewText("LastSplitTime", header, "", 11, TextAnchor.MiddleRight, TextColor);
+            lastSplitTime.supportRichText = true;
             Place(lastSplitTime.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-12, -100), new Vector2(140, 18));
         }
 
@@ -567,6 +569,7 @@ namespace BPChecklist
             t.horizontalOverflow = HorizontalWrapMode.Wrap;
             t.verticalOverflow = VerticalWrapMode.Overflow;
             t.raycastTarget = false;
+            t.supportRichText = false; // names from speedrun.com are shown as they are; a label with tags of its own turns it on
             return t;
         }
 
