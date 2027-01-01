@@ -217,6 +217,12 @@ namespace BPChecklist
                 }
                 catch (Exception) { }
                 seen = found.Count == 0 ? " (no process named \"" + name + "*\")" : " (candidates: " + string.Join(", ", found.ToArray()) + ")";
+                return LargestFirst(matches);
+            }
+
+            // pids of (resident pages, pid) matches, the most pages first
+            static List<int> LargestFirst(List<KeyValuePair<long, int>> matches)
+            {
                 matches.Sort((a, b) => b.Key.CompareTo(a.Key));
                 return matches.ConvertAll(m => m.Value);
             }

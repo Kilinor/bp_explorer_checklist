@@ -45,5 +45,23 @@ namespace BPChecklist.Tests
             Assert.AreEqual(expected, reader.GetMethod("OpenFirst", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, args));
             Assert.AreEqual(openable == 0 ? 1 : openable, args[2]);
         }
+
+        // #176: the game is the process using the most memory, so it is tried first
+        [Test]
+        public void Linux_Candidates_Are_Ordered_Largest_First()
+        {
+            if (!OnLinux) Assert.Ignore("/proc reader");
+            Type reader = Type.GetType("BPChecklist.ProcessMemoryFactory, Assembly-CSharp", true)
+                .GetNestedType("LinuxProcessMemory", BindingFlags.NonPublic);
+            var matches = new List<KeyValuePair<long, int>>    // resident pages, pid
+            {
+                new KeyValuePair<long, int>(10, 1), new KeyValuePair<long, int>(500, 2), new KeyValuePair<long, int>(50, 3)
+            };
+
+            var pids = reader.GetMethod("LargestFirst", BindingFlags.Static | BindingFlags.NonPublic)
+                .Invoke(null, new object[] { matches });
+
+            CollectionAssert.AreEqual(new[] { 2, 3, 1 }, (List<int>)pids);
+        }
     }
 }
