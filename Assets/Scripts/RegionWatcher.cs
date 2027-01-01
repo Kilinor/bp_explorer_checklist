@@ -604,11 +604,7 @@ namespace BPChecklist
             string path = Path.Combine(dataDir, name);
             settingsFile = new GuardedFile<Settings>(path, JsonUtility.FromJson<Settings>,
                 s => JsonUtility.ToJson(s, true), m => Debug.LogWarning("[BPChecklist] " + name + ": " + m));
-            // the backup stands in for a file that does not load, not for one deleted to get the built-in settings back
-            if (File.Exists(path)) settingsFile.Load();
-            if (settingsFile.Value != null) return settingsFile.Value;
-            if (!SettingsFileBad) settingsFile.Write(defaults);
-            return defaults;
+            return settingsFile.LoadOrCreate(defaults);
         }
 
         // A file that did not load (a typo made by hand, say) is the user's to repair: only a change they make in the

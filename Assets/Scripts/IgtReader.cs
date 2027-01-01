@@ -44,9 +44,12 @@ namespace BPChecklist
         public bool Active { get { lock (gate) { return active; } } }
         public float TotalSeconds { get { lock (gate) { return (float)(baseTimer + current); } } }
         public string Status { get { lock (gate) { return status; } } }
+        /// <summary>Why igt.json was not loaded; null if it was.</summary>
+        public string SettingsProblem { get { return settingsFile != null ? settingsFile.Problem : null; } }
         public IgtState State { get { lock (gate) { return state; } } }
 
         Settings settings;
+        GuardedFile<Settings> settingsFile;
         string dataDir;
         int generation;
 
@@ -533,26 +536,12 @@ namespace BPChecklist
 
         Settings LoadSettings()
         {
-            string path = Path.Combine(dataDir, "igt.json");
-            var s = new Settings();
-            try
-            {
-                if (File.Exists(path))
-                {
-                    var loaded = JsonUtility.FromJson<Settings>(File.ReadAllText(path));
-                    if (loaded != null) return WithBuiltIns(loaded, s);
-                }
-                else SafeFile.WriteAllText(path, FileText(s));
-            }
-            catch (Exception e) { Debug.LogWarning("[BPChecklist] igt.json: " + e.Message); }
-            return s;
+            settingsFile = new GuardedFile<Settings>(Path.Combine(dataDir, "igt.json"), JsonUtility.FromJson<Settings>,
+                FileText, m => Debug.LogWarning("[BPChecklist] igt.json: " + m));
+            return WithBuiltIns(settingsFile.LoadOrCreate(new Settings()), new Settings());
         }
 
-        void SaveSettings()
-        {
-            try { SafeFile.WriteAllText(Path.Combine(dataDir, "igt.json"), FileText(settings)); }
-            catch (Exception e) { Debug.LogWarning("[BPChecklist] Could not save igt.json: " + e.Message); }
-        }
+        void SaveSettings() { if (settingsFile != null) settingsFile.Write(settings); }
 
         static Settings WithBuiltIns(Settings loaded, Settings builtIn)
         {
