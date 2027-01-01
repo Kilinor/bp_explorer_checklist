@@ -348,6 +348,7 @@ namespace BPChecklist
                 string text = item.text ?? item.id;
                 var label = NewText("Label", cell, text, 12, TextAnchor.MiddleLeft, TextColor);
                 label.horizontalOverflow = HorizontalWrapMode.Overflow;
+                label.supportRichText = true; // RefreshAll adds the split time in tags
 
                 var toggle = cell.gameObject.AddComponent<Toggle>();
                 toggle.targetGraphic = cellImg;
