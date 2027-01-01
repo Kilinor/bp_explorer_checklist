@@ -256,8 +256,11 @@ namespace BPChecklist
             if (settings.relW <= 0f || settings.relH <= 0f) { message = "the box must be set as fractions of the window (relX/relY/relW/relH)"; return false; }
             if (!File.Exists(path)) { message = "put a screenshot of the game window at " + path; return false; }
 
-            float[] full; int fw, fh;
-            if (!DecodeGray(File.ReadAllBytes(path), out full, out fw, out fh)) { message = "could not read " + Path.GetFileName(path); return false; }
+            byte[] bytes = null;
+            try { bytes = File.ReadAllBytes(path); }
+            catch (Exception e) { Debug.LogWarning("[BPChecklist] Could not read the screenshot: " + e.Message); }
+            float[] full = null; int fw = 0, fh = 0;
+            if (bytes == null || !DecodeGray(bytes, out full, out fw, out fh)) { message = "could not read " + Path.GetFileName(path); return false; }
 
             int x0 = Mathf.Clamp(Mathf.RoundToInt(settings.relX * fw), 0, fw - 1);
             int y0 = Mathf.Clamp(Mathf.RoundToInt(settings.relY * fh), 0, fh - 1);
@@ -273,7 +276,6 @@ namespace BPChecklist
             SaveReference();
             ForgetSightings();
             message = "calibrated from " + Path.GetFileName(path) + " (" + w + " x " + h + " box of a " + fw + " x " + fh + " screenshot)";
-            Status = message;
             return true;
         }
 
