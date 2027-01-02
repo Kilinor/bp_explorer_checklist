@@ -52,6 +52,7 @@ Follows the speedrun.com rules for Blue Prince / Explorer%:
 - The submitted time should still come from your video; this app is a guide.
 - The app only reads the game's memory and the screen and never changes the game, the same as an auto-splitter (which the rules allow).
 - You can always start/pause by hand with the Start button.
+- **Finishing by hand:** during a run, tap **Stop timer** (or **Next** on it) twice within 3 seconds to stop the clock and tick the row, in both categories, also when the stop watcher is on. The first tap only asks (`Confirm stop`).
 - **Segmented runs:** speedrun.com lets a long run be split into sections of at least 2 hours. Save and Quit to the main title first, then press Pause. A pause after 2 hours (RTA) of the current section is a break: the run stays official and can become the PB, and the next section starts counting on Resume. Any number of breaks is allowed and the last section can be any length. The app can't tell whether a section was replayed: each segment may only be done once, and that is up to you.
 - **Pausing earlier makes the run unofficial:** the first tap only warns, a second tap within 3 seconds pauses. The same 2-hour test applies to the last saved time when you resume a run after the app closed or crashed. A run finished while the clock is stopped is unofficial too. An unofficial run stays so until Reset or the next start: its finish time is still recorded and shown, marked `Unofficial (paused)`, but it never updates or replaces the PB in `pb.json`.
 
@@ -60,7 +61,7 @@ Settings > Category has **Explorer%** (the default) and **Jr Explorer**, shown t
 - the **Unlocks** section (Floorplans and Studio Additions) is hidden; choosing Explorer% again brings it back, with its ticks;
 - so are **Blackbridge**, **Red Box**, both **Microchips Found** boxes, the **Black** box under All drafted, **Explorer's Trophy** and **Monk Drafting Studio**;
 - the colours under **All drafted** do not wait for the 16 rooms a Jr Explorer run is not asked to draft (the found floorplans and the Studio additions: Conservatory, Planetarium, Lost & Found, Treasure Trove, Throne Room, Mechanarium, Tunnel, Closed Exhibit, Dovecote, The Kennel, Casino, Clock Tower, Classroom, Solarium, Vestibule, Dormitory); every other room still counts, the Outer rooms included;
-- the **stop watcher never arms** (its Settings card says so; your Explorer% "Auto stop" setting is kept for when you switch back). The finish is manual: tick **Stop timer** to stop the clock;
+- the **stop watcher never arms** (its Settings card says so; your Explorer% "Auto stop" setting is kept for when you switch back). The finish is manual: tap **Stop timer** twice to stop the clock;
 - the speedrun.com lookup (WR and PB) uses the Jr Explorer category on the "Blue Prince Category Extensions" game, with no sub-category; `runCategory` in `speedrun_com.json` holds the choice;
 - the best run is kept apart, in `pb_jr_explorer.json`.
 

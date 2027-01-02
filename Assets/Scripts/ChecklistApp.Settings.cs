@@ -267,7 +267,7 @@ namespace BPChecklist
         void BuildStopWatcherOffCard(Transform body)
         {
             var card = NewCard(body, "Stop watcher");
-            NewText("Desc", card, "Off in Jr Explorer: finish by hand (tick Stop timer). Your Explorer% setting is kept.", 11, TextAnchor.UpperLeft, MutedColor);
+            NewText("Desc", card, "Off in Jr Explorer: finish by hand (tap Stop timer twice). Your Explorer% setting is kept.", 11, TextAnchor.UpperLeft, MutedColor);
         }
 
         string CategoryText() { return RunCategory.Describe(src.Settings.runCategory, src.Settings.subCategory); }

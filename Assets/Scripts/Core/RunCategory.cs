@@ -73,7 +73,7 @@ namespace BPChecklist
         public const string StopItemId = "fin_stop";
 
         /// <summary>The note on the Stop timer row in Jr Explorer, where nothing stops the run by itself.</summary>
-        public const string JrStopNote = "Jr Explorer is finished by hand: tick this yourself when the run is done";
+        public const string JrStopNote = "Jr Explorer is finished by hand: tap this twice when the run is done";
 
         public const string Glitchless = "Glitchless";
         public const string Nmg = "NMG";

@@ -124,9 +124,12 @@ namespace BPChecklist
         float resetArmedUntil;
         bool pauseArmed;           // an early Pause was tapped once; a second tap within 3 s pauses (#180)
         float pauseArmedUntil;
+        bool stopArmed;
+        float stopArmedUntil;
         float nextSave;
         Text breaksText, pauseHintText;
         const string PauseHint = "Save and Quit to the main title first, then pause.";
+        const string StopConfirmHint = "Tap Stop timer again to finish the run.";
         const string EarlyPauseWarning = "Under 2 h: pausing now makes the run unofficial.\n" + PauseHint;
 
         // save-file autotracking
@@ -245,6 +248,7 @@ namespace BPChecklist
                 SetResetArmed(false);
             }
             if (pauseArmed && Time.unscaledTime > pauseArmedUntil) SetPauseArmed(false);
+            if (stopArmed && Time.unscaledTime > stopArmedUntil) SetStopArmed(false);
 
             UpdatePauseHint();
             UpdateStatusLine();
@@ -452,6 +456,7 @@ namespace BPChecklist
             bool paused = !running;
             running = false;
             pauseArmed = false;
+            SetStopArmed(false);
             if (igtDriven && igt != null && igt.Enabled && igt.Active) progress.elapsed = igt.TotalSeconds;
             RtaPause();
             // paused: the clock has been standing still, so only take off what it ran after the trophy
@@ -513,16 +518,24 @@ namespace BPChecklist
             UpdateStartLabel();
         }
 
+        void SetStopArmed(bool armed)
+        {
+            stopArmed = armed;
+            stopArmedUntil = Time.unscaledTime + 3f;
+            UpdatePauseHint();
+        }
+
         // #180: shown where the player pauses: while a pause would count as a break, and on the first tap of an early one.
         // The list gives up the room for it, so nothing is covered
         void UpdatePauseHint()
         {
             if (pauseHintText == null) return;
-            string hint = pauseArmed ? EarlyPauseWarning
+            string hint = stopArmed ? StopConfirmHint
+                : pauseArmed ? EarlyPauseWarning
                 : running && !progress.wasPaused && RunStop.CanBreak(progress, RtaSeconds) ? PauseHint : "";
             if (hint == pauseHintText.text) return;
             pauseHintText.text = hint;
-            float height = hint.Length == 0 ? 0f : pauseArmed ? 32f : 18f;
+            float height = hint.Length == 0 ? 0f : pauseArmed && !stopArmed ? 32f : 18f;
             pauseHintText.rectTransform.sizeDelta = new Vector2(-16f, height);
             if (scroll != null) ((RectTransform)scroll.transform).offsetMin = new Vector2(0, FooterH + height);
         }
@@ -540,6 +553,7 @@ namespace BPChecklist
             resetArmed = false;
             SetResetArmed(false);
             pauseArmed = false;
+            SetStopArmed(false);
             progress.resetUtcTicks = System.DateTime.UtcNow.Ticks; // don't re-apply the previous run's save
             lastRead = new BPSnapshot(); // the new run shows nothing yet: an untick before its first read records no facts, so a fact the first read shows is new (#169)
             autoSuppressed.Clear();
@@ -592,13 +606,22 @@ namespace BPChecklist
                 return;
             }
 
+            // A run is ended by two taps on Stop timer: one stray tap (or Next) must not finish it (#182).
+            bool finishing = value && id == StopItemId && RunStop.Accepts(running, progress.finished, progress.elapsed);
+            if (finishing && !stopArmed)
+            {
+                rows[id].toggle.SetIsOnWithoutNotify(false);
+                SetStopArmed(true);
+                return;
+            }
+
             if (value) autoSuppressed.Remove(id); else Untick(id);
             if (value) lastTicked = id;
             s.done = value;
             s.time = value ? RunTime : 0f;
             RefreshAll();
             Save();
-            if (value && id == StopItemId && !AutoStop) StopRun(0f); // finishing by hand: nothing else will stop the clock
+            if (finishing) StopRun(0f); // also with Auto stop on: the watcher may have missed the trophy
         }
 
         // an untick by hand: the save must not tick the row again while it shows what it shows now (#169). A row the save has not
@@ -1088,6 +1111,7 @@ namespace BPChecklist
             string label;
             Color color = MutedColor;
             if (resetArmed) { label = "Confirm reset"; color = WarnColor; }
+            else if (stopArmed) { label = "Confirm stop"; color = WarnColor; }
             else if (pauseArmed) { label = "Confirm pause"; color = WarnColor; }
             else if (saveLocked) { label = "Not saving!"; color = BadColor; }
             else if (saveLost && !running && progress.elapsed <= 0.01f) { label = "Save damaged"; color = BadColor; }
@@ -1103,7 +1127,7 @@ namespace BPChecklist
             }
             else if (running) { label = "Timer running"; color = DoneColor; }
             else { label = "Waiting to start"; }
-            if (badChecklist && !resetArmed && !pauseArmed) { label = "Bad checklist"; color = BadColor; }
+            if (badChecklist && !resetArmed && !stopArmed && !pauseArmed) { label = "Bad checklist"; color = BadColor; }
 
             if (label != statusText.text) statusText.text = label;
             if (statusDot != null) statusDot.color = color;

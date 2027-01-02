@@ -212,12 +212,13 @@ namespace BPChecklist.Tests
         // ---- finishing by hand
 
         [Test]
-        public void In_Jr_Explorer_Ticking_Stop_Timer_Finishes_The_Run()
+        public void In_Jr_Explorer_Ticking_Stop_Timer_Twice_Finishes_The_Run()
         {
             settings.runCategory = "Jr Explorer";
             ShowChecklist();
             Call("OnStartPauseClicked");
 
+            Call("OnToggled", "fin_stop", true);
             Call("OnToggled", "fin_stop", true);
 
             Assert.IsFalse(Running);
@@ -225,7 +226,7 @@ namespace BPChecklist.Tests
         }
 
         [Test]
-        public void In_Explorer_Percent_Ticking_Stop_Timer_Does_Not_Finish_The_Run()
+        public void In_Explorer_Percent_One_Tick_Of_Stop_Timer_Does_Not_Finish_The_Run()
         {
             ShowChecklist();
             Call("OnStartPauseClicked");

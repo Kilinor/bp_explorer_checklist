@@ -5,6 +5,9 @@
 ### New feature
 - **Segmented runs** (#180): a pause after a section of at least 2 hours (RTA) is a break, so the run stays official, can become the PB and shows `Segmented (N breaks)`. An earlier pause makes it unofficial and now takes a second tap. The same test applies when a run is resumed after the app closed or crashed; finishing with the clock stopped is still unofficial. Resuming no longer makes a run unofficial by itself.
 
+### Fixes
+- **Stop timer by hand takes two taps** (#182): during a run the first tap (or **Next**) only asks, a second within 3 seconds stops the clock and ticks the row. It now stops the clock in Explorer% too, not only in Jr Explorer.
+
 ## 1.3.1
 
 ### Fixes

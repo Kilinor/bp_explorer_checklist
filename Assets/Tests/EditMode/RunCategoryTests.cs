@@ -414,7 +414,7 @@ namespace BPChecklist.Tests
 
             StringAssert.DoesNotContain("Stops itself", note);
             StringAssert.Contains("by hand", note);
-            StringAssert.Contains("tick", note);
+            StringAssert.Contains("tap this twice", note);
         }
 
         [Test]
