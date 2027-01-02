@@ -44,6 +44,8 @@ namespace BPChecklist
 
         public BPSnapshot Latest { get; private set; }
         public string Status { get; private set; }
+        /// <summary>Why autotrack.json was not loaded; null if it was.</summary>
+        public string SettingsProblem { get { return settingsFile != null ? settingsFile.Problem : null; } }
 
         public int Slot { get { return settings.slot; } }
         public string SaveDirectoryOverride { get { return settings.saveDirectory ?? ""; } }
@@ -58,6 +60,7 @@ namespace BPChecklist
         static string[] eventNames;
 
         Settings settings;
+        GuardedFile<Settings> settingsFile;
         string dataDir;
         string lastPath;
         DateTime lastWrite;
@@ -87,7 +90,7 @@ namespace BPChecklist
                 eventNames = all.ToArray();
             }
 
-            settings = LoadJson("autotrack.json", new Settings());
+            LoadSettings();
             var aliasFile = LoadJson("event_aliases.json", new AliasFile());
             foreach (var a in aliasFile.aliases)
                 if (a != null && !string.IsNullOrWhiteSpace(a.eventName) && !string.IsNullOrWhiteSpace(a.spec))
@@ -176,11 +179,14 @@ namespace BPChecklist
             }
         }
 
-        void SaveSettings()
+        void LoadSettings()
         {
-            try { SafeFile.WriteAllText(Path.Combine(dataDir, "autotrack.json"), JsonUtility.ToJson(settings, true)); }
-            catch (Exception e) { Debug.LogWarning("[BPChecklist] Could not save autotrack.json: " + e.Message); }
+            settingsFile = new GuardedFile<Settings>(Path.Combine(dataDir, "autotrack.json"), JsonUtility.FromJson<Settings>,
+                s => JsonUtility.ToJson(s, true), m => Debug.LogWarning("[BPChecklist] autotrack.json: " + m));
+            settings = settingsFile.LoadOrCreate(new Settings());
         }
+
+        void SaveSettings() { if (settingsFile != null) settingsFile.Write(settings); }
 
         /// <summary>Re-read the save on the next poll even if the file looks unchanged.</summary>
         public void ForceReload()

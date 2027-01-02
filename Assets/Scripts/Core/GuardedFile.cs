@@ -35,6 +35,30 @@ namespace BPChecklist
         /// <summary>There is saved data on disk, but neither the file nor its backup could be loaded.</summary>
         public bool Lost { get { return Value == null && (State != FileState.Ok || backupBad); } }
 
+        /// <summary>What to tell the user about a settings file that did not load; null if it did (see LoadOrCreate).</summary>
+        public string Problem { get; private set; }
+
+        /// <summary>
+        /// For a settings file: what it holds, or else the defaults, which are written out when there is no file so that
+        /// it can be edited by hand. The backup stands in for a file that does not load, not for one deleted to get the
+        /// defaults back. A file that does not load is left for the user to repair: only a later Write goes over it,
+        /// keeping a copy.
+        /// </summary>
+        public T LoadOrCreate(T defaults)
+        {
+            if (File.Exists(path)) Load();
+            if (State != FileState.Ok)
+            {
+                string name = Path.GetFileName(path);
+                string used = Value != null ? "its backup is used" : "the defaults are used";
+                Problem = State == FileState.Unreadable
+                    ? name + " could not be read: " + used + " and changes are not saved."
+                    : name + " has an error: " + used + ". A .corrupt copy is kept before it is replaced.";
+            }
+            else if (Value == null) Write(defaults);
+            return Value ?? defaults;
+        }
+
         public void Load()
         {
             Value = null;
@@ -70,6 +94,8 @@ namespace BPChecklist
             }
             catch (Exception e) { Warn("could not save: " + e.Message); return false; }
 
+            if (Problem != null && State == FileState.Corrupt)
+                Problem = Path.GetFileName(path) + " had an error: it was replaced and the old one kept as .corrupt.";
             Value = value;
             State = FileState.Ok;
             backupBad = false;

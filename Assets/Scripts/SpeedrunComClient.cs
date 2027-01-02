@@ -24,6 +24,10 @@ namespace BPChecklist
         /// <summary>Raised after every lookup, successful or not.</summary>
         public event Action Updated;
 
+        /// <summary>Why speedrun_com.json was not loaded; null if it was.</summary>
+        public string SettingsProblem { get { return settingsFile != null ? settingsFile.Problem : null; } }
+
+        GuardedFile<SrcSettings> settingsFile;
         float nextRefresh;
         float lastStarted = -999f;
         string body, error;   // last request
@@ -38,11 +42,7 @@ namespace BPChecklist
 
         void Awake()
         {
-            Settings = Load<SrcSettings>(SettingsPath) ?? new SrcSettings();
-            if (Settings.subcategories == null) Settings.subcategories = new List<string>();
-            Settings.subCategory = RunCategory.NormalizeSub(Settings.subCategory);
-            Settings.runCategory = RunCategory.NormalizeCategory(Settings.runCategory);
-            if (!File.Exists(SettingsPath)) Save(SettingsPath, Settings); // so it can be edited by hand
+            LoadSettings(SettingsPath);
             Result = Load<SrcResult>(CachePath) ?? new SrcResult();
             SpeedrunCom.DropUnverified(Result);
             SpeedrunCom.DropOtherUser(Result, Settings.user);
@@ -69,7 +69,7 @@ namespace BPChecklist
         public void SetEnabled(bool on)
         {
             Settings.enabled = on;
-            Save(SettingsPath, Settings);
+            SaveSettings();
             Status = on ? "Looking up shortly" : "Off";
             nextRefresh = Time.unscaledTime + 0.5f;
             if (Updated != null) Updated();
@@ -80,7 +80,7 @@ namespace BPChecklist
             user = (user ?? "").Trim();
             if (user == Settings.user) return;
             Settings.user = user;
-            Save(SettingsPath, Settings);
+            SaveSettings();
             Result.userId = null;
             Result.pb = 0; Result.pbPlace = 0; Result.pbLink = "";
             lastStarted = -999f;
@@ -94,7 +94,7 @@ namespace BPChecklist
             sub = RunCategory.NormalizeSub(sub);
             if (sub == Settings.subCategory) return;
             Settings.subCategory = sub;
-            Save(SettingsPath, Settings);
+            SaveSettings();
             SpeedrunCom.DropOtherBoard(Result, Settings);
             lastStarted = -999f;
             nextRefresh = Time.unscaledTime + 0.5f; // as soon as any lookup in progress is done
@@ -107,7 +107,7 @@ namespace BPChecklist
             category = RunCategory.NormalizeCategory(category);
             if (category == Settings.runCategory) return;
             Settings.runCategory = category;
-            Save(SettingsPath, Settings);
+            SaveSettings();
             SpeedrunCom.DropOtherBoard(Result, Settings);
             lastStarted = -999f;
             nextRefresh = Time.unscaledTime + 0.5f; // as soon as any lookup in progress is done
@@ -277,6 +277,18 @@ namespace BPChecklist
             }
             return d;
         }
+
+        void LoadSettings(string path)
+        {
+            settingsFile = new GuardedFile<SrcSettings>(path, JsonUtility.FromJson<SrcSettings>,
+                s => JsonUtility.ToJson(s, true), m => Debug.LogWarning("[BPChecklist] " + Path.GetFileName(path) + ": " + m));
+            Settings = settingsFile.LoadOrCreate(new SrcSettings());
+            if (Settings.subcategories == null) Settings.subcategories = new List<string>();
+            Settings.subCategory = RunCategory.NormalizeSub(Settings.subCategory);
+            Settings.runCategory = RunCategory.NormalizeCategory(Settings.runCategory);
+        }
+
+        void SaveSettings() { if (settingsFile != null) settingsFile.Write(Settings); }
 
         static T Load<T>(string path) where T : class
         {
