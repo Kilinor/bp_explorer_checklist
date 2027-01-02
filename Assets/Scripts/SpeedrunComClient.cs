@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -15,6 +16,7 @@ namespace BPChecklist
     public class SpeedrunComClient : MonoBehaviour
     {
         const string UserAgent = "bp-explorer-checklist/1.0";
+        const int MaxReplyBytes = 4 * 1024 * 1024;
 
         public SrcSettings Settings { get; private set; }
         public SrcResult Result { get; private set; }
@@ -245,15 +247,33 @@ namespace BPChecklist
         {
             body = null;
             error = null;
-            using (var req = UnityWebRequest.Get(url))
+            var reply = new CappedDownload();
+            using (var req = new UnityWebRequest(url, UnityWebRequest.kHttpVerbGET, reply, null))
             {
                 req.timeout = 20;
                 try { req.SetRequestHeader("User-Agent", UserAgent); } catch (Exception) { /* not allowed on some platforms */ }
                 yield return req.SendWebRequest();
-                if (req.result == UnityWebRequest.Result.Success) body = req.downloadHandler.text;
+                if (reply.TooLarge) error = "speedrun.com: reply too large"; // first: the abort also fails the request
+                else if (req.result == UnityWebRequest.Result.Success) body = reply.Text;
                 else if (req.responseCode == 420 || req.responseCode == 429) error = "speedrun.com is rate limiting; will retry";
                 else if (req.responseCode == 404) error = "Not found on speedrun.com (404)";
                 else error = "speedrun.com: " + (req.error ?? "request failed") + (req.responseCode > 0 ? " (" + req.responseCode + ")" : "");
+            }
+        }
+
+        // keeps the reply in memory, and stops the download once it is over MaxReplyBytes
+        sealed class CappedDownload : DownloadHandlerScript
+        {
+            readonly MemoryStream received = new MemoryStream();
+
+            public bool TooLarge { get; private set; }
+            public string Text { get { return Encoding.UTF8.GetString(received.ToArray()); } }
+
+            protected override bool ReceiveData(byte[] data, int dataLength)
+            {
+                if (received.Length + dataLength > MaxReplyBytes) TooLarge = true;
+                else received.Write(data, 0, dataLength);
+                return !TooLarge; // false aborts the request
             }
         }
 
