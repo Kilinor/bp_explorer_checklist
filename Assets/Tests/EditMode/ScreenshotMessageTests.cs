@@ -112,6 +112,22 @@ namespace BPChecklist.Tests
             Assert.AreEqual("Calibrating in 5s", info.text);
         }
 
+        // merged with #181: the card shows the screenshot outcome and an unreadable settings file together
+        [Test]
+        public void The_Message_Does_Not_Hide_A_Settings_Problem()
+        {
+            File.WriteAllText(Path.Combine(dir, "watch_stop.json"), "{ broken");
+            LogAssert.ignoreFailingMessages = true;
+            watcherType.GetMethod("LoadSettings", Hidden).Invoke(watcher, new[] { settings });
+            var problem = (string)watcherType.GetProperty("SettingsProblem").GetValue(watcher, null);
+            Assert.IsNotNull(problem);
+
+            UseScreenshot();
+
+            AssertShownAfterTheNextRefresh("put a screenshot of the game window at " + path);
+            StringAssert.Contains("match 0.10 (needs 0.60)\n" + problem, info.text);
+        }
+
         // builds the real Stop watcher card: its two buttons must go through the code tested above
         [Test]
         public void The_Card_Buttons_Keep_And_Drop_The_Message()
@@ -164,7 +180,7 @@ namespace BPChecklist.Tests
         {
             Refresh("match 0.10 (needs 0.60)");
             StringAssert.Contains(message, info.text);
-            StringAssert.EndsWith("match 0.10 (needs 0.60)", info.text);
+            StringAssert.Contains("match 0.10 (needs 0.60)", info.text);
         }
     }
 }

@@ -46,6 +46,30 @@ namespace BPChecklist.Tests
             Assert.AreEqual(7.0, MiniJson.Num(o, "missing", 7));
         }
 
+        [TestCase("[", "]")]
+        [TestCase("{\"a\":", "}")]
+        public void MiniJson_Limits_Nesting(string open, string close)
+        {
+            Assert.DoesNotThrow(() => MiniJson.Parse(Nest(open, close, 64)));
+            Assert.Throws<System.FormatException>(() => MiniJson.Parse(Nest(open, close, 65)));
+        }
+
+        static string Nest(string open, string close, int depth)
+        {
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < depth; i++) sb.Append(open);
+            sb.Append('1');
+            for (int i = 0; i < depth; i++) sb.Append(close);
+            return sb.ToString();
+        }
+
+        [Test]
+        public void MiniJson_Nesting_Limit_Does_Not_Count_Siblings()
+        {
+            var list = (List<object>)MiniJson.Parse("[" + string.Join(",", System.Linq.Enumerable.Repeat("{\"a\":[]}", 100)) + "]");
+            Assert.AreEqual(100, list.Count);
+        }
+
         [Test]
         public void MiniJson_Rejects_Broken_Text()
         {
@@ -103,6 +127,25 @@ namespace BPChecklist.Tests
             Assert.IsTrue(SpeedrunCom.ParseWorldRecord(guest, out t, out player, out link));
             Assert.AreEqual("Someone", player);
             Assert.IsFalse(SpeedrunCom.ParseWorldRecord(@"{""data"":{""runs"":[]}}", out t, out player, out link));
+        }
+
+        // #174: a very long name or label from the site is cut
+        [Test]
+        public void Names_From_The_Site_Are_Cut()
+        {
+            string longName = new string('x', 5000);
+            double t;
+            string player, link, name, display;
+            SpeedrunCom.ParseWorldRecord(@"{""data"":{""runs"":[{""place"":1,""run"":{""times"":{""primary_t"":1},""players"":[{""rel"":""guest"",""name"":"""
+                                         + longName + @"""}]}}]}}", out t, out player, out link);
+            SpeedrunCom.PickCategory(@"{""data"":[{""id"":""c"",""name"":""Any" + new string('%', 5000) + @"""}]}", "any", out name);
+            SpeedrunCom.PickSubcategories(@"{""data"":[{""id"":""v"",""is-subcategory"":true,""values"":{""values"":{""a"":{""label"":"""
+                                          + longName + @"""}}}}]}", null, out display);
+            foreach (string cut in new[] { player, name, display })
+            {
+                Assert.AreEqual(SpeedrunCom.MaxNameLength, cut.Length);
+                StringAssert.EndsWith("\u2026", cut);
+            }
         }
 
         [Test]

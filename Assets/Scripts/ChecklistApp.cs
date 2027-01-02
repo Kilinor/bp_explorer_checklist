@@ -122,7 +122,12 @@ namespace BPChecklist
         System.Diagnostics.Stopwatch sincePause; // time since the Pause button was last used to stop the clock
         bool resetArmed;
         float resetArmedUntil;
+        bool pauseArmed;           // an early Pause was tapped once; a second tap within 3 s pauses (#180)
+        float pauseArmedUntil;
         float nextSave;
+        Text breaksText, pauseHintText;
+        const string PauseHint = "Save and Quit to the main title first, then pause.";
+        const string EarlyPauseWarning = "Under 2 h: pausing now makes the run unofficial.\n" + PauseHint;
 
         // save-file autotracking
         BPSaveMonitor monitor;
@@ -239,7 +244,9 @@ namespace BPChecklist
                 resetArmed = false;
                 SetResetArmed(false);
             }
+            if (pauseArmed && Time.unscaledTime > pauseArmedUntil) SetPauseArmed(false);
 
+            UpdatePauseHint();
             UpdateStatusLine();
         }
 
@@ -444,6 +451,7 @@ namespace BPChecklist
             if (!RunStop.Accepts(running, progress.finished, progress.elapsed)) return;
             bool paused = !running;
             running = false;
+            pauseArmed = false;
             if (igtDriven && igt != null && igt.Enabled && igt.Active) progress.elapsed = igt.TotalSeconds;
             RtaPause();
             // paused: the clock has been standing still, so only take off what it ran after the trophy
@@ -486,15 +494,37 @@ namespace BPChecklist
         {
             if (!StartButton.Enabled(progress)) return; // resuming a finished run would lose its finish
             if (!running && progress.elapsed <= 0.01f) { StartRun(0f); return; }
+            if (running && !pauseArmed && RunStop.NeedsConfirm(progress, RtaSeconds)) { SetPauseArmed(true); return; }
+            pauseArmed = false;
             if (!running && !progress.finished) ArmStopWatcher(); // resumed, maybe after a relaunch: StartRun never ran
             running = !running;
-            RunStop.PlayerPaused(progress); // Pause or Resume: either way the player had stopped the clock
-            if (running) { RtaResume(); progress.finished = false; }
-            else { RtaPause(); sincePause = System.Diagnostics.Stopwatch.StartNew(); }
+            if (running) { RunStop.Resume(progress); RtaResume(); progress.finished = false; }
+            else { RtaPause(); RunStop.Pause(progress); sincePause = System.Diagnostics.Stopwatch.StartNew(); }
             nextSave = Time.unscaledTime + 10f;
             UpdateTimerText();
             UpdateStartLabel();
             Save();
+        }
+
+        void SetPauseArmed(bool armed)
+        {
+            pauseArmed = armed;
+            pauseArmedUntil = Time.unscaledTime + 3f;
+            UpdateStartLabel();
+        }
+
+        // #180: shown where the player pauses: while a pause would count as a break, and on the first tap of an early one.
+        // The list gives up the room for it, so nothing is covered
+        void UpdatePauseHint()
+        {
+            if (pauseHintText == null) return;
+            string hint = pauseArmed ? EarlyPauseWarning
+                : running && !progress.wasPaused && RunStop.CanBreak(progress, RtaSeconds) ? PauseHint : "";
+            if (hint == pauseHintText.text) return;
+            pauseHintText.text = hint;
+            float height = hint.Length == 0 ? 0f : pauseArmed ? 32f : 18f;
+            pauseHintText.rectTransform.sizeDelta = new Vector2(-16f, height);
+            if (scroll != null) ((RectTransform)scroll.transform).offsetMin = new Vector2(0, FooterH + height);
         }
 
         void OnResetClicked()
@@ -509,6 +539,7 @@ namespace BPChecklist
 
             resetArmed = false;
             SetResetArmed(false);
+            pauseArmed = false;
             progress.resetUtcTicks = System.DateTime.UtcNow.Ticks; // don't re-apply the previous run's save
             lastRead = new BPSnapshot(); // the new run shows nothing yet: an untick before its first read records no facts, so a fact the first read shows is new (#169)
             autoSuppressed.Clear();
@@ -1015,6 +1046,7 @@ namespace BPChecklist
 
             if (pbText.text != text) pbText.text = text;
             pbText.color = color;
+            if (breaksText != null) breaksText.text = RunStop.SegmentedLabel(progress);
 
             if (wrText == null) return;
             string wr = "";
@@ -1056,6 +1088,7 @@ namespace BPChecklist
             string label;
             Color color = MutedColor;
             if (resetArmed) { label = "Confirm reset"; color = WarnColor; }
+            else if (pauseArmed) { label = "Confirm pause"; color = WarnColor; }
             else if (saveLocked) { label = "Not saving!"; color = BadColor; }
             else if (saveLost && !running && progress.elapsed <= 0.01f) { label = "Save damaged"; color = BadColor; }
             else if (!running && progress.finished) { label = "Finished"; }
@@ -1070,7 +1103,7 @@ namespace BPChecklist
             }
             else if (running) { label = "Timer running"; color = DoneColor; }
             else { label = "Waiting to start"; }
-            if (badChecklist && !resetArmed) { label = "Bad checklist"; color = BadColor; }
+            if (badChecklist && !resetArmed && !pauseArmed) { label = "Bad checklist"; color = BadColor; }
 
             if (label != statusText.text) statusText.text = label;
             if (statusDot != null) statusDot.color = color;

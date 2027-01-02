@@ -220,7 +220,7 @@ namespace BPChecklist
             NewText("TimingNote", card, "Runs are timed in real time (RTA). The in-game timer (IGT) starts the clock on Day 1 and is shown for reference.",
                     11, TextAnchor.UpperLeft, MutedColor);
             igtSwitch = NewSwitch(card, "Read the in-game timer", igt.Enabled, ToggleIgt);
-            igtInfo = NewText("IgtInfo", card, igt.Status, 11, TextAnchor.UpperLeft, MutedColor);
+            igtInfo = NewText("IgtInfo", card, IgtInfoText(), 11, TextAnchor.UpperLeft, MutedColor);
             NewButton(card, "Search game memory again", ButtonColor, () => igt.Rescan(), 12);
         }
 
@@ -354,6 +354,7 @@ namespace BPChecklist
                 lines.Add("Best run in this app " + FormatTime((float)pb.rta, true) + (isLocal ? "  (shown, it's faster)" : ""));
             }
             lines.Add(src.Status);
+            if (src.SettingsProblem != null) lines.Add(src.SettingsProblem);
             return string.Join("\n", lines.ToArray());
         }
 
@@ -400,7 +401,7 @@ namespace BPChecklist
             ui.img = rt.gameObject.AddComponent<RawImage>();
             ui.img.enabled = false; // until the first capture arrives
 
-            ui.info = NewText("WatchInfo", card, w.Status, 11, TextAnchor.UpperLeft, MutedColor);
+            ui.info = NewText("WatchInfo", card, WatcherInfoText(w), 11, TextAnchor.UpperLeft, MutedColor);
             NewButton(card, "Calibrate (5 s countdown)", ButtonColor, () => Calibrate(ui), 12);
             if (w == stopWatcher)
             {
@@ -428,7 +429,11 @@ namespace BPChecklist
             if (ui.info != null) ui.info.text = WatchText(ui);
         }
 
-        static string WatchText(WatcherUi ui) { return ui.note == null ? ui.w.Status : ui.note + "\n" + ui.w.Status; }
+        static string WatchText(WatcherUi ui)
+        {
+            string live = WatcherInfoText(ui.w);
+            return ui.note == null ? live : ui.note + "\n" + live;
+        }
 
         // debug mode: a decrypted text copy of the save for each in-game day, in the working folder (#143)
         void BuildDebugCard(Transform body)
@@ -562,8 +567,14 @@ namespace BPChecklist
             string found = "(not read yet)";
             if (monitor.Latest != null)
                 found = monitor.Latest.slotsInFile.Count > 0 ? string.Join(", ", monitor.Latest.slotsInFile.ToArray()) : "none";
-            return "Slots found in save: " + found + "\n" + monitor.Status;
+            return WithProblem("Slots found in save: " + found + "\n" + monitor.Status, monitor.SettingsProblem);
         }
+
+        string IgtInfoText() { return WithProblem(igt.Status, igt.SettingsProblem); }
+
+        static string WatcherInfoText(RegionWatcher w) { return WithProblem(w.Status, w.SettingsProblem); }
+
+        static string WithProblem(string text, string problem) { return problem == null ? text : text + "\n" + problem; }
 
         // live updates while the panel is open (called every frame from Update)
         void RefreshSettingsLive()
@@ -575,7 +586,7 @@ namespace BPChecklist
             if (texts)
             {
                 if (settingsInfo != null && monitor != null) settingsInfo.text = SettingsInfoText();
-                if (igtInfo != null && igt != null) igtInfo.text = igt.Status;
+                if (igtInfo != null && igt != null) igtInfo.text = IgtInfoText();
                 if (srcInfo != null && src != null) srcInfo.text = SpeedrunComInfoText();
                 if (debugInfo != null && monitor != null) debugInfo.text = DebugInfoText();
             }
