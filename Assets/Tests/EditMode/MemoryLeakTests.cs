@@ -130,6 +130,9 @@ namespace BPChecklist.Tests
             {
                 watcherType.GetField("dataDir", HiddenInstance).SetValue(watcher, dir);
                 string path = Path.Combine(dir, "shot.png");
+                // something to calibrate on: a bright block in a dark box (a blank picture is refused, #179)
+                for (int y = 0; y < 32; y++)
+                    for (int x = 0; x < 32; x++) shot.SetPixel(x, y, x < 8 ? Color.white : Color.black);
                 File.WriteAllBytes(path, shot.EncodeToPNG());
                 watcherType.GetMethod(armed ? "Arm" : "Disarm").Invoke(watcher, null);
                 watcherType.GetField("stage", HiddenInstance).SetValue(watcher, 1);

@@ -62,7 +62,10 @@ namespace BPChecklist
         public bool Enabled { get { return settings != null && settings.enabled; } }
         public bool HasReference { get { return refGray != null; } }
         public float Score { get; private set; }
-        public string Status { get; private set; }
+        /// <summary>What the watcher is doing; for a few seconds after a calibration, how that went.</summary>
+        public string Status { get { return Time.unscaledTime < noticeUntil ? notice : status; } private set { status = value; } }
+        string status, notice, builtInName;
+        float noticeUntil;
         public string SettingsProblem { get { return settingsFile != null ? settingsFile.Problem : null; } }
         public Texture2D Preview { get; private set; }
         public int RegionWidth { get { return lastW > 0 ? lastW : settings != null ? settings.width : 0; } }
@@ -188,7 +191,7 @@ namespace BPChecklist
         }
 
         /// <summary>After the countdown, capture the watched region as the reference picture.</summary>
-        public void CalibrateIn(float seconds) { calibrateAt = Time.unscaledTime + seconds; }
+        public void CalibrateIn(float seconds) { calibrateAt = Time.unscaledTime + seconds; noticeUntil = 0f; }
 
         void OnDestroy()
         {
@@ -237,6 +240,7 @@ namespace BPChecklist
         /// <summary>Until the user calibrates, compare against a reference picture shipped in Resources (PNG bytes as a TextAsset).</summary>
         public void UseBuiltInReferenceIfNone(string resourceName)
         {
+            builtInName = resourceName;
             if (HasReference) return;
             var asset = Resources.Load<TextAsset>(resourceName);
             if (asset == null) return;
@@ -253,12 +257,16 @@ namespace BPChecklist
         /// </summary>
         public bool CalibrateFromScreenshot(string path, out string message)
         {
+            noticeUntil = 0f; // the outcome goes to the caller; an older capture's notice must not sit beside it
             message = null;
             if (settings.relW <= 0f || settings.relH <= 0f) { message = "the box must be set as fractions of the window (relX/relY/relW/relH)"; return false; }
             if (!File.Exists(path)) { message = "put a screenshot of the game window at " + path; return false; }
 
-            float[] full; int fw, fh;
-            if (!DecodeGray(File.ReadAllBytes(path), out full, out fw, out fh)) { message = "could not read " + Path.GetFileName(path); return false; }
+            byte[] bytes = null;
+            try { bytes = File.ReadAllBytes(path); }
+            catch (Exception e) { Debug.LogWarning("[BPChecklist] Could not read the screenshot: " + e.Message); }
+            float[] full = null; int fw = 0, fh = 0;
+            if (bytes == null || !DecodeGray(bytes, out full, out fw, out fh)) { message = "could not read " + Path.GetFileName(path); return false; }
 
             int x0 = Mathf.Clamp(Mathf.RoundToInt(settings.relX * fw), 0, fw - 1);
             int y0 = Mathf.Clamp(Mathf.RoundToInt(settings.relY * fh), 0, fh - 1);
@@ -268,13 +276,8 @@ namespace BPChecklist
             for (int y = 0; y < h; y++)
                 Array.Copy(full, (y0 + y) * fw + x0, g, y * w, w);
 
-            refGray = g; refW = w; refH = h;
-            UsingBuiltInReference = false;
-            BuildMask();
-            SaveReference();
-            ForgetSightings();
+            if (!TryReplaceReference(g, w, h)) { message = "not calibrated: " + NoTitle; return false; }
             message = "calibrated from " + Path.GetFileName(path) + " (" + w + " x " + h + " box of a " + fw + " x " + fh + " screenshot)";
-            Status = message;
             return true;
         }
 
@@ -518,18 +521,83 @@ namespace BPChecklist
             byte[] bgra; int w, h;
             if (!Capture(out bgra, out w, out h))
             {
-                Status = "calibration failed: could not capture the screen (" + CaptureHelp() + ")";
+                Notice("calibration failed: could not capture the screen (" + CaptureHelp() + ")");
                 return;
             }
+            UseCapture(bgra, w, h);
+        }
 
-            refGray = ToGray(bgra, w, h);
-            refW = w; refH = h;
-            UsingBuiltInReference = false;
-            BuildMask();
+        void UseCapture(byte[] bgra, int w, int h)
+        {
             UpdatePreview(bgra, w, h);
+            Notice(TryReplaceReference(ToGray(bgra, w, h), w, h)
+                ? "calibrated - saved " + WatchName + "_ref.png"
+                : "not calibrated: " + NoTitle);
+        }
+
+        const string NoTitle = "no bright title text in the picture, the old reference is kept";
+
+        void Notice(string text)
+        {
+            status = notice = text;
+            noticeUntil = Time.unscaledTime + 6f;
+        }
+
+        // A new reference must pass what a live sample of the title has to: enough bright letters that stand out from
+        // what is around them. Anything else (a dark or blank screen) leaves the working reference alone (#179)
+        bool TryReplaceReference(float[] g, int w, int h)
+        {
+            float[] oldGray = refGray;
+            int oldW = refW, oldH = refH;
+            refGray = g; refW = w; refH = h;
+            BuildMask();
+            if (!LooksLikeTitle())
+            {
+                refGray = oldGray; refW = oldW; refH = oldH;
+                BuildMask();
+                return false;
+            }
+            UsingBuiltInReference = false;
             SaveReference();
             ForgetSightings();
-            Status = "calibrated - saved " + WatchName + "_ref.png";
+            return true;
+        }
+
+        bool LooksLikeTitle()
+        {
+            if (settings.maskBright <= 0) // whole-box comparison (a box of the user's own): only asks for something bright, not all over
+            {
+                int bright = 0;
+                foreach (float v in refGray) if (v >= settings.liveBright) bright++;
+                return bright >= 50 && bright < refGray.Length * 9 / 10;
+            }
+            if (mask == null || ring == null) return false;
+            double letters = 0, around = 0;
+            foreach (int i in mask) letters += refGray[i];
+            foreach (int i in ring) around += refGray[i];
+            return letters / mask.Length - around / ring.Length >= settings.minContrast;
+        }
+
+        /// <summary>Drop the user's calibration (a copy stays as NAME_ref.bin.old) and use the shipped picture again.</summary>
+        public void UseBuiltIn()
+        {
+            calibrateAt = -1f;
+            try
+            {
+                string path = Path.Combine(dataDir, WatchName + "_ref.bin");
+                if (File.Exists(path))
+                {
+                    File.Copy(path, path + ".old", true);
+                    File.Delete(path);
+                }
+                File.Delete(Path.Combine(dataDir, WatchName + "_ref.png"));
+            }
+            catch (Exception e) { Notice("could not remove the calibration: " + e.Message); return; }
+
+            refGray = null; mask = null; ring = null;
+            UseBuiltInReferenceIfNone(builtInName);
+            ForgetSightings();
+            Notice("using the built-in reference");
         }
 
         // ------------------------------------------------------------------ image helpers
