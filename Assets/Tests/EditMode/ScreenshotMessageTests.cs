@@ -112,6 +112,34 @@ namespace BPChecklist.Tests
             Assert.AreEqual("Calibrating in 5s", info.text);
         }
 
+        // builds the real Stop watcher card: its two buttons must go through the code tested above
+        [Test]
+        public void The_Card_Buttons_Keep_And_Drop_The_Message()
+        {
+            appType.GetField("font", Hidden).SetValue(app, Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"));
+            appType.GetField("stopWatcher", Hidden).SetValue(app, watcher);
+            ((IList)appType.GetField("watcherUis", Hidden).GetValue(app)).Clear();
+            appType.GetMethod("BuildWatcherCard", Hidden).Invoke(app, new object[] { host.transform, "Stop watcher", "", "Auto stop", watcher });
+            info = (Text)uiType.GetField("info").GetValue(((IList)appType.GetField("watcherUis", Hidden).GetValue(app))[0]);
+            LogAssert.ignoreFailingMessages = true;   // the watcher's Destroy calls complain in EditMode
+
+            Click("Use screenshot");
+            Refresh("match 0.10 (needs 0.60)");
+            StringAssert.Contains("stop_screenshot.png", info.text);
+            StringAssert.EndsWith("match 0.10 (needs 0.60)", info.text);
+
+            Click("Calibrate (5 s countdown)");
+            Refresh("Calibrating in 5s");
+            Assert.AreEqual("Calibrating in 5s", info.text);
+        }
+
+        void Click(string label)
+        {
+            foreach (var button in host.GetComponentsInChildren<Button>(true))
+                if (button.name == label + "Button") { button.onClick.Invoke(); return; }
+            Assert.Fail("no button " + label);
+        }
+
         void SetBox(float size)
         {
             foreach (var name in new[] { "relW", "relH" }) settings.GetType().GetField(name).SetValue(settings, size);
