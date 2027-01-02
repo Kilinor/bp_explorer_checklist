@@ -140,5 +140,19 @@ namespace BPChecklist.Tests
                 Assert.AreEqual(reply, Field("body"));
             }
         }
+
+        // the tests above pass even if the download carries on, so the handler is asked itself
+        [Test]
+        public void The_Download_Stops_At_The_Cap()
+        {
+            var capped = type.GetNestedType("CappedDownload", BindingFlags.NonPublic);
+            using (var reply = (IDisposable)Activator.CreateInstance(capped, true))
+            {
+                var receive = capped.GetMethod("ReceiveData", Private);
+                var block = new byte[Cap];
+                Assert.IsTrue((bool)receive.Invoke(reply, new object[] { block, Cap }));
+                Assert.IsFalse((bool)receive.Invoke(reply, new object[] { block, 1 }));
+            }
+        }
     }
 }
