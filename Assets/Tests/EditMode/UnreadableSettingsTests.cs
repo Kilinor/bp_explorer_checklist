@@ -102,6 +102,18 @@ namespace BPChecklist.Tests
             StringAssert.Contains(file + " could not be read: the defaults are used and changes are not saved.", SettingsText(name));
         }
 
+        [Test]
+        public void Settings_Says_The_Backup_Is_Used_When_There_Is_One()
+        {
+            path = Path.Combine(dir, "autotrack.json");
+            File.WriteAllText(path, Bad);
+            File.WriteAllText(path + ".bak", "{}");
+
+            Load("BPSaveMonitor");
+
+            StringAssert.Contains("autotrack.json has an error: its backup is used.", SettingsText("BPSaveMonitor"));
+        }
+
         // what the open Settings panel shows for this reader, after one refresh of a new ChecklistApp
         string SettingsText(string name)
         {
