@@ -3,6 +3,7 @@ using System.IO;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace BPChecklist.Tests
 {
@@ -22,7 +23,7 @@ namespace BPChecklist.Tests
         public void SetUp()
         {
             type = Type.GetType("BPChecklist.RegionWatcher, Assembly-CSharp", true);
-            host = new GameObject("CalibrationTests");
+            host = new GameObject("CalibrationTests", typeof(RectTransform));
             dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
             bin = Path.Combine(dir, "stop_ref.bin");
@@ -43,12 +44,14 @@ namespace BPChecklist.Tests
             Assert.IsTrue(Screenshot((x, y) => Title(x, y)));
             byte[] saved = File.ReadAllBytes(bin);
             object inMemory = Get("refGray");
+            var mask = (int[])((int[])Get("mask")).Clone();
 
             Capture((x, y) => (byte)shade);
 
             CollectionAssert.AreEqual(saved, File.ReadAllBytes(bin));
             Assert.AreSame(inMemory, Get("refGray"));
             StringAssert.Contains("no bright title text", Status);
+            CollectionAssert.AreEqual(mask, (int[])Get("mask"));
 
             Assert.IsFalse(Screenshot((x, y) => (byte)shade));
             CollectionAssert.AreEqual(saved, File.ReadAllBytes(bin));
@@ -71,6 +74,7 @@ namespace BPChecklist.Tests
             Capture((x, y) => Title(x, y));
 
             Assert.IsTrue(File.Exists(bin));
+            Assert.IsFalse(BuiltIn(watcher));
             StringAssert.StartsWith("calibrated", Status);
         }
 
@@ -96,6 +100,67 @@ namespace BPChecklist.Tests
 
             Component restarted = NewWatcher();
             Assert.IsTrue(BuiltIn(restarted));
+        }
+
+        [Test]
+        public void Bright_Letters_Without_Contrast_Are_Refused()
+        {
+            Assert.IsFalse(Screenshot((x, y) => Title(x, y) == 250 ? (byte)250 : (byte)220));
+            Assert.IsTrue(BuiltIn(watcher));
+        }
+
+        [Test]
+        public void A_Whole_Box_Reference_Needs_Something_Bright_But_Not_All_Over()
+        {
+            object settings = Get("settings");
+            settings.GetType().GetField("maskBright").SetValue(settings, 0);
+
+            Assert.IsFalse(Screenshot((x, y) => 20));
+            Assert.IsFalse(Screenshot((x, y) => 255));
+            Assert.IsTrue(Screenshot((x, y) => Title(x, y)));
+        }
+
+        [Test]
+        public void Calibrate_Drops_The_Last_Message()
+        {
+            Capture((x, y) => 0);
+
+            type.GetMethod("CalibrateIn").Invoke(watcher, new object[] { 5f });
+            type.GetProperty("Status").GetSetMethod(true).Invoke(watcher, new object[] { "Calibrating in 5s" });
+
+            Assert.AreEqual("Calibrating in 5s", Status);
+        }
+
+        [Test]
+        public void Use_Built_In_Stops_A_Countdown_And_Starts_The_Watch_Over()
+        {
+            AllowDestroy();
+            type.GetMethod("CalibrateIn").Invoke(watcher, new object[] { 5f });
+            type.GetField("stage", Hidden).SetValue(watcher, 1);
+
+            type.GetMethod("UseBuiltIn").Invoke(watcher, null);
+
+            Assert.AreEqual(-1f, (float)Get("calibrateAt"));
+            Assert.AreEqual(0, Get("stage"));
+        }
+
+        // builds the real Stop watcher card and clicks its button
+        [Test]
+        public void The_Card_Button_Uses_The_Built_In_Reference()
+        {
+            Assert.IsTrue(Screenshot((x, y) => Title(x, y)));
+            Type appType = Type.GetType("BPChecklist.ChecklistApp, Assembly-CSharp", true);
+            Component app = host.AddComponent(appType);
+            appType.GetField("font", Hidden).SetValue(app, Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"));
+            appType.GetField("stopWatcher", Hidden).SetValue(app, watcher);
+            appType.GetMethod("BuildWatcherCard", Hidden).Invoke(app, new object[] { host.transform, "Stop watcher", "", "Auto stop", watcher });
+
+            var buttons = Array.FindAll(host.GetComponentsInChildren<Button>(true), b => b.name == "Use built-inButton");
+            Assert.AreEqual(1, buttons.Length);
+            buttons[0].onClick.Invoke();
+
+            Assert.IsTrue(BuiltIn(watcher));
+            Assert.IsFalse(File.Exists(bin));
         }
 
         // ---- helpers
