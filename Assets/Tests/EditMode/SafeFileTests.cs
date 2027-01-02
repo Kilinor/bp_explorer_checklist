@@ -74,6 +74,31 @@ namespace BPChecklist.Tests
             Assert.AreEqual("old", File.ReadAllText(path));
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void A_Link_At_The_Temp_Path_Is_Not_Written_Through(bool targetExists)
+        {
+            if (System.IO.Path.DirectorySeparatorChar == '\\') Assert.Ignore("needs ln to make the link");
+            string other = path + ".other";
+            if (targetExists) File.WriteAllText(other, "mine");
+            using (var ln = System.Diagnostics.Process.Start("ln", "-s \"" + other + "\" \"" + path + ".tmp\"")) ln.WaitForExit();
+
+            SafeFile.WriteAllText(path, "new");
+
+            Assert.AreEqual(targetExists ? "mine" : null, File.Exists(other) ? File.ReadAllText(other) : null);
+            Assert.AreEqual("new", File.ReadAllText(path));
+            Assert.AreEqual((FileAttributes)0, File.GetAttributes(path) & FileAttributes.ReparsePoint, "the file is not the link");
+        }
+
+        [Test]
+        public void A_Temp_File_Left_By_A_Crash_Does_Not_Block_The_Next_Save()
+        {
+            File.WriteAllText(path + ".tmp", "half");
+            SafeFile.WriteAllText(path, "new");
+            Assert.AreEqual("new", File.ReadAllText(path));
+            Assert.IsFalse(File.Exists(path + ".tmp"));
+        }
+
         [Test]
         public void Delete_Removes_Backup_Too()
         {

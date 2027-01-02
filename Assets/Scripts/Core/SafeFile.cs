@@ -21,7 +21,9 @@ namespace BPChecklist
         public static void WriteAllBytes(string path, byte[] bytes, bool keepBackup = true)
         {
             string tmp = TempPath(path);
-            using (var stream = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+            File.Delete(tmp);   // left by a crash, or a link put there: only the link goes, its target is not touched
+            // CreateNew: a link put back in between makes the write fail instead of being followed
+            using (var stream = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 stream.Write(bytes, 0, bytes.Length);
                 stream.Flush(true);
