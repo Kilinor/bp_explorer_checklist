@@ -5,7 +5,7 @@ setlocal
 set "BP_EXE=%~dp0bp_explorer_checklist.exe"
 if not exist "%BP_EXE%" goto missing
 
-powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $shell=New-Object -ComObject WScript.Shell; foreach($folder in 'Desktop','Programs'){ $path=Join-Path ([Environment]::GetFolderPath($folder)) 'BP Explorer Checklist.lnk'; $link=$shell.CreateShortcut($path); $link.TargetPath=$env:BP_EXE; $link.WorkingDirectory=[IO.Path]::GetDirectoryName($env:BP_EXE); $link.IconLocation=$env:BP_EXE+',0'; $link.Save(); Write-Host ('Created '+$path) }"
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "$ErrorActionPreference='Stop'; $shell=New-Object -ComObject WScript.Shell; foreach($folder in 'Desktop','Programs'){ $path=Join-Path ([Environment]::GetFolderPath($folder)) 'BP Explorer Checklist.lnk'; $link=$shell.CreateShortcut($path); $link.TargetPath=$env:BP_EXE; $link.WorkingDirectory=[IO.Path]::GetDirectoryName($env:BP_EXE); $link.IconLocation=$env:BP_EXE+',0'; $link.Save(); Write-Host ('Created '+$path) }"
 if errorlevel 1 goto failed
 pause
 exit /b 0
