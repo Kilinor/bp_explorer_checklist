@@ -26,23 +26,23 @@ namespace BPChecklist.Tests
         }
 
         [Test]
-        public void Pause_Then_Finish_Is_Unofficial()
+        public void Early_Pause_Then_Finish_Is_Unofficial()
         {
             var run = new ProgressData();
             RunStop.NewRun(run);
-            RunStop.PlayerPaused(run);
+            RunStop.Pause(run);
             Assert.IsFalse(RunStop.Finish(run, false), "must not update the PB");
             Assert.IsTrue(run.finished);
             Assert.IsTrue(run.wasPaused);
         }
 
         [Test]
-        public void Pause_Resume_Then_Finish_Is_Unofficial()
+        public void Early_Pause_Resume_Then_Finish_Is_Unofficial()
         {
             var run = new ProgressData();
             RunStop.NewRun(run);
-            RunStop.PlayerPaused(run); // Pause
-            RunStop.PlayerPaused(run); // Resume
+            RunStop.Pause(run);
+            RunStop.Resume(run);
             Assert.IsFalse(RunStop.Finish(run, false), "must not update the PB");
             Assert.IsTrue(run.finished);
             Assert.IsTrue(run.wasPaused);
@@ -71,10 +71,16 @@ namespace BPChecklist.Tests
         [Test]
         public void New_Run_Or_Reset_Clears_The_Pause_Flag()
         {
-            var run = new ProgressData();
-            RunStop.PlayerPaused(run);
+            var run = new ProgressData { rta = 7200 };
+            RunStop.Pause(run);          // a break
+            run.rta = 7300;
+            RunStop.Resume(run);
+            RunStop.Pause(run);          // and a pause too early
             RunStop.NewRun(run);
             Assert.IsFalse(run.wasPaused);
+            Assert.IsFalse(run.onBreak);
+            Assert.AreEqual(0, run.breaks);
+            Assert.AreEqual(0.0, run.sectionStart);
             Assert.IsTrue(RunStop.Finish(run, false));
         }
 
@@ -82,10 +88,21 @@ namespace BPChecklist.Tests
         public void Pause_Flag_Survives_A_Save_And_Reload()
         {
             var run = new ProgressData();
-            RunStop.PlayerPaused(run);
+            RunStop.Pause(run);
             var loaded = JsonUtility.FromJson<ProgressData>(JsonUtility.ToJson(run));
             Assert.IsTrue(loaded.wasPaused);
             Assert.IsFalse(RunStop.Finish(loaded, false));
+        }
+
+        [TestCase(7199.999, false)]
+        [TestCase(7200.0, true)]
+        public void A_Break_Takes_A_Section_Of_Two_Hours(double rta, bool isBreak)
+        {
+            var run = new ProgressData { rta = rta };
+            Assert.AreEqual(!isBreak, RunStop.NeedsConfirm(run, rta));
+            RunStop.Pause(run);
+            Assert.AreEqual(isBreak ? 1 : 0, run.breaks);
+            Assert.AreEqual(!isBreak, run.wasPaused);
         }
 
         [Test]
