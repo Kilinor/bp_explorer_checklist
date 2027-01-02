@@ -24,6 +24,7 @@ namespace BPChecklist
             public RawImage img;
             public Text info;
             public SwitchUi toggle;
+            public string note;   // outcome of "Use screenshot", shown above the live status
         }
 
         const float PreviewHeight = 60f;
@@ -401,22 +402,37 @@ namespace BPChecklist
             ui.img.enabled = false; // until the first capture arrives
 
             ui.info = NewText("WatchInfo", card, WatcherInfoText(w), 11, TextAnchor.UpperLeft, MutedColor);
-            NewButton(card, "Calibrate (5 s countdown)", ButtonColor, () => w.CalibrateIn(5f), 12);
+            NewButton(card, "Calibrate (5 s countdown)", ButtonColor, () => Calibrate(ui), 12);
             if (w == stopWatcher)
             {
                 // the trophy is only on screen at the end of a run, so a screenshot of it can stand in
                 NewText("ShotHint", card, "Or save a screenshot of the whole game window showing the trophy title as "
                         + "stop_screenshot.png in the data folder, then:", 11, TextAnchor.UpperLeft, MutedColor);
-                NewButton(card, "Use screenshot", ButtonColor, () =>
-                {
-                    string msg;
-                    w.CalibrateFromScreenshot(Path.Combine(Application.persistentDataPath, "stop_screenshot.png"), out msg);
-                    if (ui.info != null) ui.info.text = msg;
-                }, 12);
+                NewButton(card, "Use screenshot", ButtonColor,
+                          () => UseScreenshot(ui, Path.Combine(Application.persistentDataPath, "stop_screenshot.png")), 12);
             }
 
             w.PreviewActive = true;
             watcherUis.Add(ui);
+        }
+
+        void Calibrate(WatcherUi ui)
+        {
+            ui.note = null;
+            ui.w.CalibrateIn(5f);
+        }
+
+        // the watcher rewrites its Status with every sample while the panel is open, so the outcome is kept beside it
+        void UseScreenshot(WatcherUi ui, string path)
+        {
+            ui.w.CalibrateFromScreenshot(path, out ui.note);
+            if (ui.info != null) ui.info.text = WatchText(ui);
+        }
+
+        static string WatchText(WatcherUi ui)
+        {
+            string live = WatcherInfoText(ui.w);
+            return ui.note == null ? live : ui.note + "\n" + live;
         }
 
         // debug mode: a decrypted text copy of the save for each in-game day, in the working folder (#143)
@@ -577,7 +593,7 @@ namespace BPChecklist
 
             foreach (var ui in watcherUis)
             {
-                if (texts && ui.info != null) ui.info.text = WatcherInfoText(ui.w);
+                if (texts && ui.info != null) ui.info.text = WatchText(ui);
                 if (ui.img != null && ui.w.Preview != null)
                 {
                     if (ui.img.texture != ui.w.Preview) ui.img.texture = ui.w.Preview;
