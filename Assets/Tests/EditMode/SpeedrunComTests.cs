@@ -105,6 +105,25 @@ namespace BPChecklist.Tests
             Assert.IsFalse(SpeedrunCom.ParseWorldRecord(@"{""data"":{""runs"":[]}}", out t, out player, out link));
         }
 
+        // #174: a very long name or label from the site is cut
+        [Test]
+        public void Names_From_The_Site_Are_Cut()
+        {
+            string longName = new string('x', 5000);
+            double t;
+            string player, link, name, display;
+            SpeedrunCom.ParseWorldRecord(@"{""data"":{""runs"":[{""place"":1,""run"":{""times"":{""primary_t"":1},""players"":[{""rel"":""guest"",""name"":"""
+                                         + longName + @"""}]}}]}}", out t, out player, out link);
+            SpeedrunCom.PickCategory(@"{""data"":[{""id"":""c"",""name"":""Any" + new string('%', 5000) + @"""}]}", "any", out name);
+            SpeedrunCom.PickSubcategories(@"{""data"":[{""id"":""v"",""is-subcategory"":true,""values"":{""values"":{""a"":{""label"":"""
+                                          + longName + @"""}}}}]}", null, out display);
+            foreach (string cut in new[] { player, name, display })
+            {
+                Assert.AreEqual(SpeedrunCom.MaxNameLength, cut.Length);
+                StringAssert.EndsWith("\u2026", cut);
+            }
+        }
+
         [Test]
         public void Personal_Best_On_The_Same_Leaderboard_Only()
         {

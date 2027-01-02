@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using NUnit.Framework;
@@ -51,6 +52,29 @@ namespace BPChecklist.Tests
             StringAssert.EndsWith(" " + Holder, WorldRecord.text);
             Assert.Greater(WorldRecord.preferredWidth, 130f); // the font was measured, and it is long
             Assert.LessOrEqual(WorldRecord.preferredWidth, WorldRecord.rectTransform.rect.width);
+        }
+
+        // #174: tags in a name from speedrun.com are not formatting
+        [Test]
+        public void Names_Are_Plain_Text_And_The_Last_Split_Keeps_Its_Colours()
+        {
+            Assert.IsFalse(WorldRecord.supportRichText);
+            Assert.IsTrue(header.Find("LastSplit").GetComponent<Text>().supportRichText);
+            Assert.IsTrue(header.Find("LastSplitTime").GetComponent<Text>().supportRichText);
+        }
+
+        // #174: a ticked step in a group line gets its split time added in tags
+        [Test]
+        public void A_Grouped_Steps_Label_Keeps_Rich_Text()
+        {
+            var states = (Dictionary<string, ItemState>)appType.GetField("states", Hidden).GetValue(app);
+            states["knight"] = new ItemState();
+            Set("content", (RectTransform)host.transform);
+            var members = new List<ChecklistItem> { new ChecklistItem { id = "knight", text = "Knight" } };
+
+            appType.GetMethod("BuildGroup", Hidden).Invoke(app, new object[] { "Chess", members });
+
+            Assert.IsTrue(host.transform.Find("Group_Chess/knight/Label").GetComponent<Text>().supportRichText);
         }
 
         [Test]

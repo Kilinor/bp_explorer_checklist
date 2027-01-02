@@ -169,13 +169,14 @@ namespace BPChecklist
                 error = null;
                 notRunning = false;
                 string seen;
-                int pid = FindPid(processName, out seen);
-                if (pid <= 0) { error = "not running" + seen; notRunning = true; return null; }
+                List<int> pids = FindPids(processName, out seen);
+                if (pids.Count == 0) { error = "not running" + seen; notRunning = true; return null; }
 
-                int fd = open("/proc/" + pid + "/mem", 0 /* O_RDONLY */);
+                int pid;
+                int fd = OpenFirst(pids, OpenMem, out pid);
                 if (fd < 0)
                 {
-                    int errno = Marshal.GetLastWin32Error();
+                    int errno = -fd;
                     error = "cannot read the game's memory (/proc/" + pid + "/mem, errno " + errno + ")"
                           + (errno == 13 || errno == 1
                               ? ": allow it with 'sudo sysctl kernel.yama.ptrace_scope=0', or run this app as a Windows build in the game's Proton prefix"
@@ -185,13 +186,34 @@ namespace BPChecklist
                 return new LinuxProcessMemory(fd, pid);
             }
 
+            // the file descriptor, or minus errno
+            static int OpenMem(int pid)
+            {
+                int fd = open("/proc/" + pid + "/mem", 0 /* O_RDONLY */);
+                return fd >= 0 ? fd : -Math.Max(1, Marshal.GetLastWin32Error());
+            }
+
+            // The first candidate that opens: another user's process can't be, however large it is (#176).
+            // If none opens, the first one's pid and error.
+            static int OpenFirst(List<int> pids, Func<int, int> openMem, out int pid)
+            {
+                pid = 0;
+                int firstError = -1;
+                foreach (int candidate in pids)
+                {
+                    int fd = openMem(candidate);
+                    if (fd >= 0) { pid = candidate; return fd; }
+                    if (pid == 0) { pid = candidate; firstError = fd; }
+                }
+                return firstError;
+            }
+
             // The Windows game runs under Proton/Wine; its process name (comm, max 15 chars) is "BLUE PRINCE.exe".
-            // Several processes can match (wrappers, helpers), so the one using the most memory is the game.
-            static int FindPid(string name, out string seen)
+            // Several processes can match (wrappers, helpers); the one using the most memory is the game, so it comes first.
+            static List<int> FindPids(string name, out string seen)
             {
                 string want = name.ToLowerInvariant();
-                int best = -1;
-                long bestRss = -1;
+                var matches = new List<KeyValuePair<long, int>>();     // resident pages, pid
                 var found = new List<string>();
                 try
                 {
@@ -207,12 +229,19 @@ namespace BPChecklist
 
                         long rss = ReadRssPages(pid);
                         found.Add(pid + " \"" + comm + "\" " + (rss * 4 / 1024) + " MB");
-                        if (rss > bestRss) { bestRss = rss; best = pid; }
+                        matches.Add(new KeyValuePair<long, int>(rss, pid));
                     }
                 }
                 catch (Exception) { }
                 seen = found.Count == 0 ? " (no process named \"" + name + "*\")" : " (candidates: " + string.Join(", ", found.ToArray()) + ")";
-                return best;
+                return LargestFirst(matches);
+            }
+
+            // pids of (resident pages, pid) matches, the most pages first
+            static List<int> LargestFirst(List<KeyValuePair<long, int>> matches)
+            {
+                matches.Sort((a, b) => b.Key.CompareTo(a.Key));
+                return matches.ConvertAll(m => m.Value);
             }
 
             // resident pages from /proc/PID/statm (second field); 0 if unreadable
