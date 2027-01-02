@@ -412,6 +412,7 @@ namespace BPChecklist
                     w.CalibrateFromScreenshot(Path.Combine(Application.persistentDataPath, "stop_screenshot.png"), out msg);
                     if (ui.info != null) ui.info.text = msg;
                 }, 12);
+                NewButton(card, "Use built-in", ButtonColor, w.UseBuiltIn, 12);
             }
 
             w.PreviewActive = true;
