@@ -132,6 +132,17 @@ namespace BPChecklist.Tests
         }
 
         [Test]
+        public void A_Screenshot_Drops_The_Capture_Notice()
+        {
+            Capture((x, y) => Title(x, y));
+
+            Screenshot((x, y) => Title(x, y));
+            type.GetMethod("Update", Hidden).Invoke(watcher, null); // the next frame refreshes the live status
+
+            Assert.AreNotEqual("calibrated - saved stop_ref.png", Status);
+        }
+
+        [Test]
         public void Use_Built_In_Stops_A_Countdown_And_Starts_The_Watch_Over()
         {
             AllowDestroy();
