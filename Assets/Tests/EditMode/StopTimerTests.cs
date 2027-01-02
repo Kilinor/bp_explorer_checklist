@@ -168,6 +168,43 @@ namespace BPChecklist.Tests
             AssertFinished();
         }
 
+        [Test]
+        public void The_Question_Lasts_About_Three_Seconds()
+        {
+            StartRun();
+
+            TapRow(Stop);
+
+            Assert.AreEqual(3f, (float)Get("stopArmedUntil") - Time.unscaledTime, 0.5f);
+        }
+
+        [Test]
+        public void Pause_Drops_The_Stop_Question_And_Shows_The_Warning()
+        {
+            StartRun();
+            TapRow(Stop);
+
+            Call("OnStartPauseClicked");
+
+            Assert.IsFalse((bool)Get("stopArmed"));
+            Call("UpdateStatusLine");
+            Assert.AreEqual("Confirm pause", Label("statusText"));
+            StringAssert.StartsWith("Under 2 h", Label("pauseHintText"));
+        }
+
+        [Test]
+        public void Stop_Drops_The_Pause_Question()
+        {
+            StartRun();
+            Call("OnStartPauseClicked");
+
+            TapRow(Stop);
+
+            Assert.IsFalse((bool)Get("pauseArmed"));
+            Assert.AreNotEqual("Sure?", StartLabel());
+            AssertAsking();
+        }
+
         // ---- helpers
 
         void StartRun()
@@ -176,6 +213,12 @@ namespace BPChecklist.Tests
             Progress.rta = 600;
             Progress.elapsed = 600f;
             Set("rtaClock", new System.Diagnostics.Stopwatch());
+        }
+
+        string StartLabel()
+        {
+            object button = Get("startBtn");
+            return ((Text)button.GetType().GetField("label").GetValue(button)).text;
         }
 
         void TapRow(string id) { Row(id).isOn = !Row(id).isOn; }

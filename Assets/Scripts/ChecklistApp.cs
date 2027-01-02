@@ -513,6 +513,7 @@ namespace BPChecklist
 
         void SetPauseArmed(bool armed)
         {
+            if (armed) SetStopArmed(false); // one question at a time
             pauseArmed = armed;
             pauseArmedUntil = Time.unscaledTime + 3f;
             UpdateStartLabel();
@@ -520,6 +521,7 @@ namespace BPChecklist
 
         void SetStopArmed(bool armed)
         {
+            if (armed) SetPauseArmed(false);
             stopArmed = armed;
             stopArmedUntil = Time.unscaledTime + 3f;
             UpdatePauseHint();
