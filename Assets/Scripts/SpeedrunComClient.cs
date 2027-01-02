@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -15,6 +16,7 @@ namespace BPChecklist
     public class SpeedrunComClient : MonoBehaviour
     {
         const string UserAgent = "bp-explorer-checklist/1.0";
+        const int MaxReplyBytes = 4 * 1024 * 1024;
 
         public SrcSettings Settings { get; private set; }
         public SrcResult Result { get; private set; }
@@ -24,6 +26,10 @@ namespace BPChecklist
         /// <summary>Raised after every lookup, successful or not.</summary>
         public event Action Updated;
 
+        /// <summary>Why speedrun_com.json was not loaded; null if it was.</summary>
+        public string SettingsProblem { get { return settingsFile != null ? settingsFile.Problem : null; } }
+
+        GuardedFile<SrcSettings> settingsFile;
         float nextRefresh;
         float lastStarted = -999f;
         string body, error;   // last request
@@ -38,11 +44,7 @@ namespace BPChecklist
 
         void Awake()
         {
-            Settings = Load<SrcSettings>(SettingsPath) ?? new SrcSettings();
-            if (Settings.subcategories == null) Settings.subcategories = new List<string>();
-            Settings.subCategory = RunCategory.NormalizeSub(Settings.subCategory);
-            Settings.runCategory = RunCategory.NormalizeCategory(Settings.runCategory);
-            if (!File.Exists(SettingsPath)) Save(SettingsPath, Settings); // so it can be edited by hand
+            LoadSettings(SettingsPath);
             Result = Load<SrcResult>(CachePath) ?? new SrcResult();
             SpeedrunCom.DropUnverified(Result);
             SpeedrunCom.DropOtherUser(Result, Settings.user);
@@ -69,7 +71,7 @@ namespace BPChecklist
         public void SetEnabled(bool on)
         {
             Settings.enabled = on;
-            Save(SettingsPath, Settings);
+            SaveSettings();
             Status = on ? "Looking up shortly" : "Off";
             nextRefresh = Time.unscaledTime + 0.5f;
             if (Updated != null) Updated();
@@ -80,7 +82,7 @@ namespace BPChecklist
             user = (user ?? "").Trim();
             if (user == Settings.user) return;
             Settings.user = user;
-            Save(SettingsPath, Settings);
+            SaveSettings();
             Result.userId = null;
             Result.pb = 0; Result.pbPlace = 0; Result.pbLink = "";
             lastStarted = -999f;
@@ -94,7 +96,7 @@ namespace BPChecklist
             sub = RunCategory.NormalizeSub(sub);
             if (sub == Settings.subCategory) return;
             Settings.subCategory = sub;
-            Save(SettingsPath, Settings);
+            SaveSettings();
             SpeedrunCom.DropOtherBoard(Result, Settings);
             lastStarted = -999f;
             nextRefresh = Time.unscaledTime + 0.5f; // as soon as any lookup in progress is done
@@ -107,7 +109,7 @@ namespace BPChecklist
             category = RunCategory.NormalizeCategory(category);
             if (category == Settings.runCategory) return;
             Settings.runCategory = category;
-            Save(SettingsPath, Settings);
+            SaveSettings();
             SpeedrunCom.DropOtherBoard(Result, Settings);
             lastStarted = -999f;
             nextRefresh = Time.unscaledTime + 0.5f; // as soon as any lookup in progress is done
@@ -245,15 +247,33 @@ namespace BPChecklist
         {
             body = null;
             error = null;
-            using (var req = UnityWebRequest.Get(url))
+            var reply = new CappedDownload();
+            using (var req = new UnityWebRequest(url, UnityWebRequest.kHttpVerbGET, reply, null))
             {
                 req.timeout = 20;
                 try { req.SetRequestHeader("User-Agent", UserAgent); } catch (Exception) { /* not allowed on some platforms */ }
                 yield return req.SendWebRequest();
-                if (req.result == UnityWebRequest.Result.Success) body = req.downloadHandler.text;
+                if (reply.TooLarge) error = "speedrun.com: reply too large"; // first: the abort also fails the request
+                else if (req.result == UnityWebRequest.Result.Success) body = reply.Text;
                 else if (req.responseCode == 420 || req.responseCode == 429) error = "speedrun.com is rate limiting; will retry";
                 else if (req.responseCode == 404) error = "Not found on speedrun.com (404)";
                 else error = "speedrun.com: " + (req.error ?? "request failed") + (req.responseCode > 0 ? " (" + req.responseCode + ")" : "");
+            }
+        }
+
+        // keeps the reply in memory, and stops the download once it is over MaxReplyBytes
+        sealed class CappedDownload : DownloadHandlerScript
+        {
+            readonly MemoryStream received = new MemoryStream();
+
+            public bool TooLarge { get; private set; }
+            public string Text { get { return Encoding.UTF8.GetString(received.ToArray()); } }
+
+            protected override bool ReceiveData(byte[] data, int dataLength)
+            {
+                if (received.Length + dataLength > MaxReplyBytes) TooLarge = true;
+                else received.Write(data, 0, dataLength);
+                return !TooLarge; // false aborts the request
             }
         }
 
@@ -277,6 +297,18 @@ namespace BPChecklist
             }
             return d;
         }
+
+        void LoadSettings(string path)
+        {
+            settingsFile = new GuardedFile<SrcSettings>(path, JsonUtility.FromJson<SrcSettings>,
+                s => JsonUtility.ToJson(s, true), m => Debug.LogWarning("[BPChecklist] " + Path.GetFileName(path) + ": " + m));
+            Settings = settingsFile.LoadOrCreate(new SrcSettings());
+            if (Settings.subcategories == null) Settings.subcategories = new List<string>();
+            Settings.subCategory = RunCategory.NormalizeSub(Settings.subCategory);
+            Settings.runCategory = RunCategory.NormalizeCategory(Settings.runCategory);
+        }
+
+        void SaveSettings() { if (settingsFile != null) settingsFile.Write(Settings); }
 
         static T Load<T>(string path) where T : class
         {

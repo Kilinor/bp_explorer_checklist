@@ -1,8 +1,10 @@
 using System;
 using System.Collections;
+using System.IO;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace BPChecklist.Tests
 {
@@ -97,6 +99,60 @@ namespace BPChecklist.Tests
             Rename();
             Assert.IsFalse(Reply(null, "speedrun.com: request failed"));
             AssertRetriesSoon();
+        }
+
+        const int Cap = 4 * 1024 * 1024;
+
+        // #173: these run the real request, against a local file
+        IEnumerator GetFile(string reply)
+        {
+            string path = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllText(path, reply);
+                var get = (IEnumerator)type.GetMethod("Get", Private).Invoke(client, new object[] { new Uri(path).AbsoluteUri });
+                while (get.MoveNext())
+                {
+                    var request = (AsyncOperation)get.Current;
+                    while (!request.isDone) yield return null;
+                }
+            }
+            finally { File.Delete(path); }
+        }
+
+        object Field(string name) { return type.GetField(name, Private).GetValue(client); }
+
+        [UnityTest]
+        public IEnumerator A_Reply_Over_The_Cap_Is_A_Lookup_Error()
+        {
+            yield return GetFile(new string('a', Cap + 1));
+            Assert.IsNull(Field("body"));
+            Assert.AreEqual("speedrun.com: reply too large", Field("error"));
+        }
+
+        [UnityTest]
+        public IEnumerator A_Reply_Up_To_The_Cap_Is_Read_Whole()
+        {
+            foreach (string reply in new[] { "{\"name\":\"Zo\u00eb\"}", new string('a', Cap) })
+            {
+                yield return GetFile(reply);
+                Assert.IsNull(Field("error"));
+                Assert.AreEqual(reply, Field("body"));
+            }
+        }
+
+        // the tests above pass even if the download carries on, so the handler is asked itself
+        [Test]
+        public void The_Download_Stops_At_The_Cap()
+        {
+            var capped = type.GetNestedType("CappedDownload", BindingFlags.NonPublic);
+            using (var reply = (IDisposable)Activator.CreateInstance(capped, true))
+            {
+                var receive = capped.GetMethod("ReceiveData", Private);
+                var block = new byte[Cap];
+                Assert.IsTrue((bool)receive.Invoke(reply, new object[] { block, Cap }));
+                Assert.IsFalse((bool)receive.Invoke(reply, new object[] { block, 1 }));
+            }
         }
     }
 }
