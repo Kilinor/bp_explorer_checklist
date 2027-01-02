@@ -149,11 +149,7 @@ namespace BPChecklist.Tests
         public void The_Card_Button_Uses_The_Built_In_Reference()
         {
             Assert.IsTrue(Screenshot((x, y) => Title(x, y)));
-            Type appType = Type.GetType("BPChecklist.ChecklistApp, Assembly-CSharp", true);
-            Component app = host.AddComponent(appType);
-            appType.GetField("font", Hidden).SetValue(app, Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"));
-            appType.GetField("stopWatcher", Hidden).SetValue(app, watcher);
-            appType.GetMethod("BuildWatcherCard", Hidden).Invoke(app, new object[] { host.transform, "Stop watcher", "", "Auto stop", watcher });
+            Card();
 
             var buttons = Array.FindAll(host.GetComponentsInChildren<Button>(true), b => b.name == "Use built-inButton");
             Assert.AreEqual(1, buttons.Length);
@@ -163,7 +159,48 @@ namespace BPChecklist.Tests
             Assert.IsFalse(File.Exists(bin));
         }
 
+        // merged with #183: the card keeps the screenshot outcome, so the watcher must not show it as its Status as well
+        [TestCase(true, TestName = "An_Accepted_Screenshot_Is_Reported_Once")]
+        [TestCase(false, TestName = "A_Refused_Screenshot_Is_Reported_Once")]
+        public void Screenshot_Outcome_Is_Reported_Once(bool accepted)
+        {
+            Assert.AreEqual(accepted, Screenshot((x, y) => accepted ? Title(x, y) : (byte)20)); // writes shot.png
+            object ui = Card();
+
+            AllowDestroy();
+            app.GetType().GetMethod("UseScreenshot", Hidden).Invoke(app, new[] { ui, Path.Combine(dir, "shot.png") });
+
+            var text = ((Text)ui.GetType().GetField("info").GetValue(ui)).text;
+            var note = (string)ui.GetType().GetField("note").GetValue(ui);
+            Assert.AreEqual(1, text.Split(new[] { note }, StringSplitOptions.None).Length - 1, text);
+        }
+
+        [Test]
+        public void Use_Built_In_Drops_The_Screenshot_Message()
+        {
+            object ui = Card();
+            ui.GetType().GetField("note").SetValue(ui, "calibrated from shot.png");
+
+            AllowDestroy();
+            Array.Find(host.GetComponentsInChildren<Button>(true), b => b.name == "Use built-inButton").onClick.Invoke();
+
+            Assert.IsNull(ui.GetType().GetField("note").GetValue(ui));
+        }
+
         // ---- helpers
+
+        Component app;
+
+        // the real Stop watcher card
+        object Card()
+        {
+            Type appType = Type.GetType("BPChecklist.ChecklistApp, Assembly-CSharp", true);
+            app = host.AddComponent(appType);
+            appType.GetField("font", Hidden).SetValue(app, Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"));
+            appType.GetField("stopWatcher", Hidden).SetValue(app, watcher);
+            appType.GetMethod("BuildWatcherCard", Hidden).Invoke(app, new object[] { host.transform, "Stop watcher", "", "Auto stop", watcher });
+            return ((System.Collections.IList)appType.GetField("watcherUis", Hidden).GetValue(app))[0];
+        }
 
         // as at start-up: the saved calibration if there is one, else the shipped picture
         Component NewWatcher()

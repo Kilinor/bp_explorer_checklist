@@ -24,6 +24,7 @@ namespace BPChecklist
             public RawImage img;
             public Text info;
             public SwitchUi toggle;
+            public string note;   // outcome of "Use screenshot", shown above the live status
         }
 
         const float PreviewHeight = 60f;
@@ -219,7 +220,7 @@ namespace BPChecklist
             NewText("TimingNote", card, "Runs are timed in real time (RTA). The in-game timer (IGT) starts the clock on Day 1 and is shown for reference.",
                     11, TextAnchor.UpperLeft, MutedColor);
             igtSwitch = NewSwitch(card, "Read the in-game timer", igt.Enabled, ToggleIgt);
-            igtInfo = NewText("IgtInfo", card, igt.Status, 11, TextAnchor.UpperLeft, MutedColor);
+            igtInfo = NewText("IgtInfo", card, IgtInfoText(), 11, TextAnchor.UpperLeft, MutedColor);
             NewButton(card, "Search game memory again", ButtonColor, () => igt.Rescan(), 12);
         }
 
@@ -353,6 +354,7 @@ namespace BPChecklist
                 lines.Add("Best run in this app " + FormatTime((float)pb.rta, true) + (isLocal ? "  (shown, it's faster)" : ""));
             }
             lines.Add(src.Status);
+            if (src.SettingsProblem != null) lines.Add(src.SettingsProblem);
             return string.Join("\n", lines.ToArray());
         }
 
@@ -399,24 +401,45 @@ namespace BPChecklist
             ui.img = rt.gameObject.AddComponent<RawImage>();
             ui.img.enabled = false; // until the first capture arrives
 
-            ui.info = NewText("WatchInfo", card, w.Status, 11, TextAnchor.UpperLeft, MutedColor);
-            NewButton(card, "Calibrate (5 s countdown)", ButtonColor, () => w.CalibrateIn(5f), 12);
+            ui.info = NewText("WatchInfo", card, WatcherInfoText(w), 11, TextAnchor.UpperLeft, MutedColor);
+            NewButton(card, "Calibrate (5 s countdown)", ButtonColor, () => Calibrate(ui), 12);
             if (w == stopWatcher)
             {
                 // the trophy is only on screen at the end of a run, so a screenshot of it can stand in
                 NewText("ShotHint", card, "Or save a screenshot of the whole game window showing the trophy title as "
                         + "stop_screenshot.png in the data folder, then:", 11, TextAnchor.UpperLeft, MutedColor);
-                NewButton(card, "Use screenshot", ButtonColor, () =>
-                {
-                    string msg;
-                    w.CalibrateFromScreenshot(Path.Combine(Application.persistentDataPath, "stop_screenshot.png"), out msg);
-                    if (ui.info != null) ui.info.text = msg;
-                }, 12);
-                NewButton(card, "Use built-in", ButtonColor, w.UseBuiltIn, 12);
+                NewButton(card, "Use screenshot", ButtonColor,
+                          () => UseScreenshot(ui, Path.Combine(Application.persistentDataPath, "stop_screenshot.png")), 12);
+                NewButton(card, "Use built-in", ButtonColor, () => UseBuiltIn(ui), 12);
             }
 
             w.PreviewActive = true;
             watcherUis.Add(ui);
+        }
+
+        void Calibrate(WatcherUi ui)
+        {
+            ui.note = null;
+            ui.w.CalibrateIn(5f);
+        }
+
+        void UseBuiltIn(WatcherUi ui)
+        {
+            ui.note = null; // it was about the calibration that is now gone
+            ui.w.UseBuiltIn();
+        }
+
+        // the watcher rewrites its Status with every sample while the panel is open, so the outcome is kept beside it
+        void UseScreenshot(WatcherUi ui, string path)
+        {
+            ui.w.CalibrateFromScreenshot(path, out ui.note);
+            if (ui.info != null) ui.info.text = WatchText(ui);
+        }
+
+        static string WatchText(WatcherUi ui)
+        {
+            string live = WatcherInfoText(ui.w);
+            return ui.note == null ? live : ui.note + "\n" + live;
         }
 
         // debug mode: a decrypted text copy of the save for each in-game day, in the working folder (#143)
@@ -551,8 +574,14 @@ namespace BPChecklist
             string found = "(not read yet)";
             if (monitor.Latest != null)
                 found = monitor.Latest.slotsInFile.Count > 0 ? string.Join(", ", monitor.Latest.slotsInFile.ToArray()) : "none";
-            return "Slots found in save: " + found + "\n" + monitor.Status;
+            return WithProblem("Slots found in save: " + found + "\n" + monitor.Status, monitor.SettingsProblem);
         }
+
+        string IgtInfoText() { return WithProblem(igt.Status, igt.SettingsProblem); }
+
+        static string WatcherInfoText(RegionWatcher w) { return WithProblem(w.Status, w.SettingsProblem); }
+
+        static string WithProblem(string text, string problem) { return problem == null ? text : text + "\n" + problem; }
 
         // live updates while the panel is open (called every frame from Update)
         void RefreshSettingsLive()
@@ -564,14 +593,14 @@ namespace BPChecklist
             if (texts)
             {
                 if (settingsInfo != null && monitor != null) settingsInfo.text = SettingsInfoText();
-                if (igtInfo != null && igt != null) igtInfo.text = igt.Status;
+                if (igtInfo != null && igt != null) igtInfo.text = IgtInfoText();
                 if (srcInfo != null && src != null) srcInfo.text = SpeedrunComInfoText();
                 if (debugInfo != null && monitor != null) debugInfo.text = DebugInfoText();
             }
 
             foreach (var ui in watcherUis)
             {
-                if (texts && ui.info != null) ui.info.text = ui.w.Status;
+                if (texts && ui.info != null) ui.info.text = WatchText(ui);
                 if (ui.img != null && ui.w.Preview != null)
                 {
                     if (ui.img.texture != ui.w.Preview) ui.img.texture = ui.w.Preview;
